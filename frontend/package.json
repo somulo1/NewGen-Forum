@@ -35,7 +35,7 @@
     "@tiptap/y-tiptap": "3.2.0",
     "emojibase-data": "^15.3.2",
     "livekit-client": "^2.15.0",
-    "nuxt": "4.6.2",
+    "nuxt": "4.7.0",
     "qrcode": "^1.5.4",
     "vue": "^3.5.44",
     "yjs": "13.6.33"
@@ -43,6 +43,9 @@
   "devDependencies": {
     "playwright": "^1.64.1",
     "typescript": "^5.6.3",
-    "vue-tsc": "^2.1.10"
+    "vue-tsc": "^3.3.14"
+  },
+  "overrides": {
+    "minimatch": "^11.0.1"
   }
 }
