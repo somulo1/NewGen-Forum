@@ -1,4 +1,5 @@
-import { homeItems, widgetGate, switchedOn } from '~/logic/widgetAccess.js';
+import { homeItems, widgetGate, switchedOn, SEE_RIGHT } from '~/logic/widgetAccess.js';
+import * as rolesW from '~/logic/server/widgets/roles.js';
 import * as calendarW from '~/logic/server/widgets/calendar.js';
 import * as commsW from '~/logic/server/widgets/comms.js';
 import * as dmsW from '~/logic/server/widgets/dms.js';
@@ -170,14 +171,30 @@ export function buildHomeWidgets(ctx) {
   }));
   // the gallery: what the organization switched on for this person; people who manage widget settings also see the rest, to switch them on
   // people who manage widget settings see every widget here (switched on or off, whoever it is limited to), so they can set any of them
+  // "Add to home" puts the widget on my Home and in the sidebar: it switches it on for the organization when it is off, adds it to
+  // my Home, and, when my role lacks the permission that shows it, gives my role that permission (through its approval, when the
+  // organization asks for one) or says plainly who has to.
+  const showToMe = (id) => {
+    const r = SEE_RIGHT[id];
+    if (!this.srv || !r || can(id, r)) return;
+    const title = catalog[id].title;
+    if (!can('roles', 'Manage roles & rights')) {
+      this.notify(title + ' is added, but your role has no "' + r + '" permission for it, so it stays hidden. An administrator gives it on Roles & permissions.', '#FFB86B');
+      return;
+    }
+    rolesW.setRight(this, this.srv, this.srv.me.role, id, r, true)
+      .then((res) => this.notify(res === 'applied' ? title + ' is on your Home and in the sidebar.' : title + ' is added. Giving your role "' + r + '" waits for approval; it shows once approved.', res === 'applied' ? '#B8F36B' : '#FFB86B'))
+      .catch((e) => this.notify((e && e.message) || 'Could not give your role the permission to see ' + title + '.', '#FF9B8A'));
+  };
   const gallery = Object.keys(catalog).filter((id) => !(inApp && id === 'pbx') && (id !== 'performance' || has.structure) && (orgAllows(id) || gate.manage)).map((id) => {
+    // added: on my Home list and actually showing (a widget on the list my role cannot see counts as not added, so Add fixes it)
     const added = ids.indexOf(id) !== -1;
     return { ...catalog[id], added, hidden: added && isHidden(id), hideLabel: isHidden(id) ? 'Show on Home' : 'Hide on Home', toggleHide: toggleHide(id), remove: () => removeWidget(id), btnLabel: added ? 'Added' : (switchedOn(s.wcfg, id) ? 'Add to home' : 'Switch on and add'),
       openSettings: () => this.setState({ settingsFor: id }), canSet: gate.manages(id),
       btnStyle: 'flex:1;height:38px;border-radius:10px;font-weight:600;cursor:' + (added ? 'default' : 'pointer') + ';' + (added ? 'border:1px solid var(--k-2A3832,#2A3832);background:transparent;color:var(--k-9DB0A6,#9DB0A6)' : 'border:0;background:#B8F36B;color:#0F1714'),
       orgOff: !switchedOn(s.wcfg, id),
       switchOn: () => this.setState((st) => ({ wcfg: { ...st.wcfg, [id]: Object.assign({ title: catalog[id].title }, st.wcfg[id] || {}, { enabled: true }) } })),
-      add: () => { if (!switchedOn(s.wcfg, id)) { this.setState((st) => ({ wcfg: { ...st.wcfg, [id]: Object.assign({ title: catalog[id].title }, st.wcfg[id] || {}, { enabled: true }) } })); } if (!added) this.setState((st) => ({ widgets: st.widgets.indexOf(id) !== -1 ? st.widgets : st.widgets.concat(id), levelsAdded: LEVELS.indexOf(id) !== -1 ? { ...(st.levelsAdded || {}), [id]: true } : (st.levelsAdded || {}) })); } };
+      add: () => { showToMe(id); if (!switchedOn(s.wcfg, id)) { this.setState((st) => ({ wcfg: { ...st.wcfg, [id]: Object.assign({ title: catalog[id].title }, st.wcfg[id] || {}, { enabled: true }) } })); } this.setState((st) => ({ widgets: st.widgets.indexOf(id) !== -1 ? st.widgets : st.widgets.concat(id), levelsAdded: LEVELS.indexOf(id) !== -1 ? { ...(st.levelsAdded || {}), [id]: true } : (st.levelsAdded || {}) })); } };
   });
   // today's birthdays, for the Community wall card
   const bToday = celebrations.filter((c) => c.at === 0 && /^Birthday/.test(c.what));

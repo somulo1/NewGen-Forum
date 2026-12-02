@@ -7,7 +7,7 @@ export function valsAccess(ctx) {
     canRoles: can('roles', 'View roles'), canSettings: can('settings', 'View settings'),
     canSeeAdmin: can('security', 'View alerts') || can('security', 'View logs') || can('roles', 'View roles'),
     canCustomize: can('home', 'Customize home'),
-    canWidgetsPage: can('home', 'Open widgets page'), canManageWidgets: can('home', 'Add & remove widgets'),
+    canWidgetsPage: can('home', 'Open widgets page'), canManageWidgets: can('home', 'Add & remove widgets') || can('home', 'Manage widget settings'),
     canRaise: can('tickets', 'Raise'),
     canCreateProject: can('projects', 'Create project'),
     canPostWall: can('wall', 'Post') && has.wall !== false, cannotPostWall: !can('wall', 'Post') || has.wall === false,

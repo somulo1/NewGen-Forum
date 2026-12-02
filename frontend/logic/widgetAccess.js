@@ -1,6 +1,13 @@
 // Which home widgets this person sees. A widget exists for an organization only when the organization switched it on (Widget
 // settings), and then only for the roles that hold its "see" right on Roles & rights; the server decides that (/me/widgets). Only
 // the switch counts: a widget whose title was saved but never switched on is off. Until the settings have arrived nothing shows.
+// The permission that shows each widget to a role (the server's widgetaccess.seeRight); a widget not listed is for everyone once on.
+export const SEE_RIGHT = {
+  announcements: 'View', tickets: 'View', projects: 'View', files: 'View', awards: 'View', calendar: 'View', performance: 'View',
+  memos: 'Read', newsletter: 'Read', jobposts: 'Read', sessions: 'Join', secureshare: 'Create link',
+  departments: 'View dashboard', sectors: 'View dashboard', branches: 'View dashboard', units: 'View dashboard'
+};
+
 export const switchedOn = (wc, id) => { const c = (wc || {})[id]; return !!c && c.enabled === true; };
 
 // How many entries a widget lists on Home unless its settings say otherwise (widgets not named here list no entries).
