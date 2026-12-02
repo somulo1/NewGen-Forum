@@ -46,15 +46,15 @@
 
 </template>
 <div class="hub-navfoot">
-<div :style="nav.profileCard + ';cursor:default;padding-right:6px'">
+<div :style="nav.profileCard">
 <button type="button" @click="go.profile" aria-label="My profile" style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 0; border: 0; background: transparent; color: inherit; font-family: inherit; cursor: pointer">
-<span style="position: relative; width: 38px; height: 38px; flex: none; border-radius: 50%; background: #C2185B; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 600; overflow: hidden">
+<span style="position: relative; width: 34px; height: 34px; flex: none; border-radius: 50%; background: #C2185B; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 600; overflow: hidden">
 <template v-if="me.hasPhoto"><img :src="me.photo" alt="" style="width: 100%; height: 100%; object-fit: cover"></template>
 <template v-if="me.noPhoto">{{ me.initials }}</template>
 </span>
-<span style="flex: 1; min-width: 0; display: flex; flex-direction: column; text-align: left"><strong style="font-size: 13px">My profile</strong><span :style="`font-size: 11px; color: ${me.statusColor}`">● {{ me.status }}</span></span>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column; text-align: left"><strong style="font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">My profile</strong><span :style="`font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: ${me.statusColor}`">● {{ me.status }}</span></span>
 </button>
-<button type="button" @click="signOut" aria-label="Sign out" title="Sign out" style="flex: none; width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 10px; background: transparent; color: var(--k-9DB0A6,#9DB0A6); cursor: pointer"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg></button>
+<button type="button" @click="signOut" aria-label="Sign out" title="Sign out" style="flex: none; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--k-9DB0A6,#9DB0A6); cursor: pointer"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg></button>
 </div>
 <div style="display: flex; justify-content: center; gap: 12px; margin-top: 6px; font-size: 11px"><NuxtLink to="/privacy" target="_blank" style="color: var(--k-6F8178,#6F8178); text-decoration: none">Privacy</NuxtLink><NuxtLink to="/terms" target="_blank" style="color: var(--k-6F8178,#6F8178); text-decoration: none">Terms</NuxtLink><NuxtLink to="/legal" target="_blank" style="color: var(--k-6F8178,#6F8178); text-decoration: none">Legal</NuxtLink></div>
 </div>

@@ -5,7 +5,7 @@ import { chime } from '~/logic/tones.js';
 export function buildProfile(ctx) {
   const { reportOf, fmtDay, forums, has, nav, projects, s, skillsByDept, ts } = ctx;
   // ---- My profile ----
-  nav.profileCard = 'margin-top:auto;display:flex;align-items:center;gap:10px;width:100%;min-height:58px;padding:8px 10px;border-radius:12px;cursor:pointer;color:var(--k-E8EFEA,#E8EFEA);font-family:inherit;border:1px solid ' + (s.section === 'profile' && !s.profileOf ? '#3F524A' : '#24322C') + ';background:' + (s.section === 'profile' && !s.profileOf ? 'var(--k-22302A,#22302A)' : 'var(--k-16201C,#16201C)');
+  nav.profileCard = 'margin-top:auto;display:flex;align-items:center;gap:8px;width:100%;box-sizing:border-box;min-height:52px;padding:6px 4px 6px 8px;border-radius:12px;color:var(--k-E8EFEA,#E8EFEA);font-family:inherit;border:1px solid ' + (s.section === 'profile' && !s.profileOf ? 'var(--k-3F524A,#3F524A)' : 'var(--k-24322C,#24322C)') + ';background:' + (s.section === 'profile' && !s.profileOf ? 'var(--k-22302A,#22302A)' : 'var(--k-16201C,#16201C)');
   const pf = { photo: '', bio: '', phone: '', skills: [], ...s.profile, skills: (s.profile && s.profile.skills) || [] };
   const statusDefs = [
     { label: 'Available', color: '#B8F36B', note: 'Available for chats and calls' },
