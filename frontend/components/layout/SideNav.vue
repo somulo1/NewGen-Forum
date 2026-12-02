@@ -46,15 +46,16 @@
 
 </template>
 <div class="hub-navfoot">
-<button @click="go.profile" :style="nav.profileCard">
+<div :style="nav.profileCard + ';cursor:default;padding-right:6px'">
+<button type="button" @click="go.profile" aria-label="My profile" style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 0; border: 0; background: transparent; color: inherit; font-family: inherit; cursor: pointer">
 <span style="position: relative; width: 38px; height: 38px; flex: none; border-radius: 50%; background: #C2185B; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 600; overflow: hidden">
 <template v-if="me.hasPhoto"><img :src="me.photo" alt="" style="width: 100%; height: 100%; object-fit: cover"></template>
 <template v-if="me.noPhoto">{{ me.initials }}</template>
 </span>
 <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; text-align: left"><strong style="font-size: 13px">My profile</strong><span :style="`font-size: 11px; color: ${me.statusColor}`">● {{ me.status }}</span></span>
 </button>
-
-<button type="button" @click="signOut" style="margin: 8px 0 0; height: 38px; border-radius: 10px; border: 1px solid var(--k-2A3832,#2A3832); background: transparent; color: var(--k-9DB0A6,#9DB0A6); cursor: pointer; font-size: 13px">Sign out</button>
+<button type="button" @click="signOut" aria-label="Sign out" title="Sign out" style="flex: none; width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 10px; background: transparent; color: var(--k-9DB0A6,#9DB0A6); cursor: pointer"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg></button>
+</div>
 <div style="display: flex; justify-content: center; gap: 12px; margin-top: 6px; font-size: 11px"><NuxtLink to="/privacy" target="_blank" style="color: var(--k-6F8178,#6F8178); text-decoration: none">Privacy</NuxtLink><NuxtLink to="/terms" target="_blank" style="color: var(--k-6F8178,#6F8178); text-decoration: none">Terms</NuxtLink><NuxtLink to="/legal" target="_blank" style="color: var(--k-6F8178,#6F8178); text-decoration: none">Legal</NuxtLink></div>
 </div>
 </nav>
