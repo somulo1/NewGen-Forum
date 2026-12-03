@@ -21,7 +21,8 @@ import (
 //  1. start     email in -> a code is emailed (only if the account exists); the reply is the same either way
 //  2. code      the emailed 6-digit code (10 minutes, 5 tries)
 //  3. quiz      the three security questions; all must be right (3 tries)
-//  4. link      a single-use link and a second code are emailed (30 minutes)
+//  4. link      a single-use link and a second code are emailed (30 minutes); while it is still live, resending it replaces
+//               both with a fresh pair, so an older copy of the email stops working the moment a newer one is sent
 //  5. complete  token + second code + a new password; every session is signed out
 
 var (
@@ -318,6 +319,50 @@ func (s *Service) ResetComplete(ctx context.Context, token, code, newPassword st
 	if notify != "" {
 		_ = hubmail.SendCard(context.Background(), s.A.Mail, notify, "Your Hub password was changed", hubmail.Card{Accent: hubmail.Red, Title: "Your password was changed", Preheader: "You were signed out on the web",
 			Lead: "Your password was just changed and you were signed out in every browser. The Hub app on your phone stays signed in. If this was you, no action is needed.", Note: "If this was not you, reset your password again now and tell your administrator."})
+	}
+	return outErr
+}
+
+// ResetResendLink re-issues step 4: the token in hand must still be the live, unexpired link, which proves the caller is the
+// person that email went to. A fresh secret and code replace it and go out in a new email; the one just shown stops working.
+func (s *Service) ResetResendLink(ctx context.Context, token string) error {
+	parts := strings.SplitN(token, ".", 2)
+	id, err := uuid.Parse(parts[0])
+	if err != nil || len(parts) != 2 {
+		return errLink
+	}
+	if ok, _ := s.A.Limit.Allow(ctx, "reset-link-resend", id.String(), 5, time.Hour, true); !ok {
+		return errLocked
+	}
+	outErr := errLink
+	var send func()
+	err = s.A.DB.Tx(ctx, func(tx pgx.Tx) error {
+		x, err := scanReset(tx.QueryRow(ctx, `select `+resetCols+` from hub.password_resets where id=$1 for update`, id))
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if x.Stage != "link" || x.LinkExpires == nil || time.Now().After(*x.LinkExpires) || x.Account == nil {
+			return nil
+		}
+		if !crypto.Equal(x.LinkHash, hashSecret(parts[1])) {
+			x.Stage = "dead" // a wrong token is not a typo: kill the link
+			return s.saveReset(ctx, tx, x)
+		}
+		var e error
+		if send, e = s.issueLink(ctx, tx, x); e != nil {
+			return e
+		}
+		outErr = nil
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	if send != nil {
+		go send() // the reply does not wait for the mail server
 	}
 	return outErr
 }

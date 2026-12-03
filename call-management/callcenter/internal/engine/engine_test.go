@@ -26,8 +26,10 @@ type fakeARI struct {
 func (f *fakeARI) rec(s string) { f.mu.Lock(); f.log = append(f.log, s); f.mu.Unlock() }
 
 func (f *fakeARI) Create(_ context.Context, id, endpoint string, _ ...string) error {
+	f.mu.Lock()
 	f.legs = append(f.legs, id)
-	f.rec("create " + endpoint)
+	f.log = append(f.log, "create "+endpoint)
+	f.mu.Unlock()
 	return nil
 }
 func (f *fakeARI) SetVar(_ context.Context, ch, n, v string) error {

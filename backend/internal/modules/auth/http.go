@@ -148,6 +148,17 @@ func (s *Service) Public(r chi.Router) {
 		httpx.JSON(w, 200, map[string]any{"sent": true})
 		return nil
 	}))
+	r.Post("/auth/reset/link/resend", httpx.Wrap(func(w http.ResponseWriter, r *http.Request) error {
+		var in struct{ Token string }
+		if err := httpx.Decode(r, &in, 2<<10); err != nil {
+			return err
+		}
+		if err := s.ResetResendLink(r.Context(), in.Token); err != nil {
+			return err
+		}
+		httpx.JSON(w, 200, map[string]any{"sent": true})
+		return nil
+	}))
 	r.Post("/auth/reset/complete", httpx.Wrap(func(w http.ResponseWriter, r *http.Request) error {
 		var in struct {
 			Token       string `json:"token"`

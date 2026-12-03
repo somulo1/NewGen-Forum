@@ -23,7 +23,7 @@ const msg = (e, fallback) => (e && e.message) || fallback;
 const openLink = () => { const t = route.query.token; if (!t) return; st.stage = 'link'; code.value = ''; err.value = ''; save(); };
 onMounted(() => { load(); openLink(); });
 watch(() => route.query.token, () => openLink());
-onBeforeUnmount(() => clearInterval(timer));
+onBeforeUnmount(() => { clearInterval(timer); clearInterval(linkTimer); });
 
 // 1. Email.
 const start = async (again) => {
@@ -41,6 +41,23 @@ const start = async (again) => {
 };
 const sendCode = () => start(false);
 const resend = () => { if (cool.value <= 0) start(true); };
+
+// A second "resend", for step 4: while the link on screen is still live, this replaces it (and its code) with a fresh pair,
+// so a stale copy of the email can no longer strand the user on a dead link.
+const linkCool = ref(0);
+let linkTimer = null;
+const resendLink = async () => {
+  if (linkCool.value > 0) return;
+  err.value = ''; notice.value = '';
+  busy.value = true;
+  try {
+    await be.open('POST', '/auth/reset/link/resend', { token: String(route.query.token || '') });
+    notice.value = 'A new link and code were sent. Open the latest email.';
+    code.value = '';
+    linkCool.value = 30; clearInterval(linkTimer); linkTimer = setInterval(() => { linkCool.value--; if (linkCool.value <= 0) clearInterval(linkTimer); }, 1000);
+  } catch (x) { err.value = msg(x, 'Could not send a new link. Start over.'); }
+  busy.value = false;
+};
 
 // 2. Code from the email.
 const checkCode = async () => {
@@ -137,6 +154,8 @@ const stepNo = computed(() => ({ email: 0, otp: 1, quiz: 2, sent: 3, link: 3 })[
       <ul style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; font-size: 12px"><li v-for="r in rules" :key="r[0]" :style="`color: ${r[1] ? '#2B7A12' : 'var(--k-8A988F,#8A988F)'}`">{{ r[1] ? '✓' : '○' }} {{ r[0] }}</li></ul>
       <span v-if="err" role="alert" style="color: #C0392B; font-size: 13px">{{ err }}</span>
       <button type="submit" :disabled="busy" :style="primary">Save new password</button>
+      <button type="button" :disabled="linkCool > 0" @click="resendLink" style="border: 0; background: transparent; color: #2F7A12; font-weight: 600; cursor: pointer; font-size: 14px">{{ linkCool > 0 ? 'Resend in ' + linkCool + 's' : 'Link not working? Resend it' }}</button>
+      <button v-if="err" type="button" @click="reset('Start over to get a fresh code.')" style="border: 0; background: transparent; color: var(--k-55645C,#55645C); cursor: pointer; font-size: 13px">Start over</button>
     </form>
 
     <span style="text-align: center"><NuxtLink to="/login" style="color: #2F7A12; font-weight: 600">Sign in</NuxtLink></span>

@@ -49,15 +49,6 @@ func (c *Client) Record(ctx context.Context, bridge, name string) error {
 	return c.do(ctx, http.MethodPost, "/bridges/"+url.PathEscape(bridge)+"/record", q, nil, nil)
 }
 
-// StopRecording finishes a live recording (the node then sends RecordingFinished).
-func (c *Client) StopRecording(ctx context.Context, name string) error {
-	err := c.do(ctx, http.MethodPost, "/recordings/live/"+url.PathEscape(name)+"/stop", nil, nil, nil)
-	if NotFound(err) {
-		return nil
-	}
-	return err
-}
-
 // Stored streams a finished recording's audio to w.
 func (c *Client) Stored(ctx context.Context, name string, w io.Writer) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.Base+"/ari/recordings/stored/"+url.PathEscape(name)+"/file", nil)
