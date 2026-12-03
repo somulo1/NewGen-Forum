@@ -46,3 +46,6 @@ docs/
 
 # load-test SIP credentials (cmd/loadcreds)
 devices.csv
+
+# whole-project Docker secrets (docker/up.sh)
+.env.docker

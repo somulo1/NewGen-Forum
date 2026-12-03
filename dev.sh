@@ -24,7 +24,7 @@ if ! pg_isready -q -h /tmp -p 5433; then
 fi
 stop_pg() { [[ $PG_STARTED == 1 ]] && "$PG_CTL" -D "$HUB_PGDATA" -m fast stop >/dev/null 2>&1 || true; }
 TEL_UP=0
-stop_tel() { [[ $TEL_UP == 1 ]] && docker compose -f "$ROOT/call-management/callcenter/deploy/dev/docker-compose.yml" down >/dev/null 2>&1 || true; }
+stop_tel() { [[ $TEL_UP == 1 ]] && docker compose -p hub-telephony -f "$ROOT/call-management/callcenter/deploy/dev/docker-compose.yml" down >/dev/null 2>&1 || true; }
 cleanup() { trap - EXIT INT TERM; echo; echo "stopping..."; stop_tel; stop_pg; kill 0; }
 trap cleanup EXIT INT TERM
 
@@ -72,8 +72,8 @@ if [[ "${HUB_TELEPHONY:-on}" != off ]]; then
     export MEDIA_IP=${MEDIA_IP:-$(ip route get 1.1.1.1 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "src") print $(i + 1)}')}
     export MEDIA_IP=${MEDIA_IP:-127.0.0.1} CALLCENTER_URL="http://$CC_INTERNAL_ADDR"
     echo "starting telephony (Kamailio, rtpengine, Asterisk; media on $MEDIA_IP)"
-    docker compose -f "$TEL_COMPOSE" up -d --build --quiet-pull && TEL_UP=1
-    docker compose -f "$TEL_COMPOSE" logs -f --no-log-prefix 2>&1 | prefix tel & PIDS+=($!)
+    docker compose -p hub-telephony -f "$TEL_COMPOSE" up -d --build --quiet-pull && TEL_UP=1
+    docker compose -p hub-telephony -f "$TEL_COMPOSE" logs -f --no-log-prefix 2>&1 | prefix tel & PIDS+=($!)
     export CC_ARI_NODES="ast1|http://127.0.0.1:8088|callcenter|$ARI_PASSWORD" CC_KAMAILIO_RPC=http://127.0.0.1:5066/RPC
     export CC_SIP_WSS_URL=ws://127.0.0.1:5066 CC_EDGE_ENDPOINT=kamailio
   else

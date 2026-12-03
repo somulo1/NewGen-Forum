@@ -1,0 +1,135 @@
+# The whole project from Docker images (start it with docker/up.sh, which makes .env.docker once).
+# Host networking as on the servers (WebRTC and SIP need real addresses); every service binds 127.0.0.1 only, so nothing
+# is reachable from the LAN except the media relay's audio ports. Postgres and Redis use their own ports (PG_PORT,
+# REDIS_PORT) so they never clash with a Postgres or Redis already on this machine.
+name: hub
+
+include:
+  - path: call-management/callcenter/deploy/dev/docker-compose.yml
+    env_file: .env.docker
+
+x-hardened: &hardened
+  network_mode: host
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: [/tmp]
+  restart: unless-stopped
+
+services:
+  postgres:
+    image: postgres:18
+    network_mode: host
+    command: ["postgres", "-c", "listen_addresses=127.0.0.1", "-c", "password_encryption=scram-sha-256"]
+    environment:
+      PGPORT: ${PG_PORT}
+      POSTGRES_USER: hubadmin
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run docker/up.sh}
+      HUB_OWNER_PW: ${HUB_OWNER_PW}
+      HUB_APP_PW: ${HUB_APP_PW}
+      HUB_AUDIT_PW: ${HUB_AUDIT_PW}
+      HUB_DBA_PW: ${HUB_DBA_PW}
+      CC_OWNER_PW: ${CC_OWNER_PW}
+      CC_APP_PW: ${CC_APP_PW}
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./docker/postgres/init.sh:/docker-entrypoint-initdb.d/10-roles.sh:ro
+      - ./backend/scripts/bootstrap_db.sh:/scripts/hub-db.sh:ro
+      - ./call-management/callcenter/scripts/db-roles.sh:/scripts/callcenter-db.sh:ro
+    healthcheck: {test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "hubadmin"], interval: 3s, retries: 40}
+    restart: unless-stopped
+
+  redis:
+    image: redis:8-alpine
+    network_mode: host
+    command: ["redis-server", "--bind", "127.0.0.1", "--port", "${REDIS_PORT}", "--requirepass", "${REDIS_PASSWORD}", "--appendonly", "yes"]
+    volumes: [redisdata:/data]
+    healthcheck: {test: ["CMD-SHELL", "redis-cli -p ${REDIS_PORT} -a \"$$REDIS_PASSWORD\" --no-auth-warning ping | grep -q PONG"], interval: 3s, retries: 40}
+    environment: {REDIS_PASSWORD: "${REDIS_PASSWORD}"}
+    restart: unless-stopped
+
+  api:
+    <<: *hardened
+    build: ./backend
+    image: hub-backend
+    environment: &hub
+      HUB_ENV: dev
+      HUB_HTTP_ADDR: 127.0.0.1:8080
+      HUB_ALLOWED_ORIGINS: http://localhost:3000
+      HUB_DATABASE_URL: postgres://hub_app:${HUB_APP_PW}@127.0.0.1:${PG_PORT}/hub?sslmode=disable
+      HUB_MIGRATE_URL: postgres://hub_owner:${HUB_OWNER_PW}@127.0.0.1:${PG_PORT}/hub?sslmode=disable
+      HUB_AUDIT_URL: postgres://hub_audit:${HUB_AUDIT_PW}@127.0.0.1:${PG_PORT}/hub?sslmode=disable
+      HUB_REDIS_ADDR: 127.0.0.1:${REDIS_PORT}
+      HUB_REDIS_PASS: ${REDIS_PASSWORD}
+      HUB_CALLS_URL: http://127.0.0.1:8090
+      HUB_KEK: ${HUB_KEK}
+      HUB_MAC_KEY: ${HUB_MAC_KEY}
+      HUB_BLIND_KEY: ${HUB_BLIND_KEY}
+      HUB_TOKEN_KEY: ${HUB_TOKEN_KEY}
+      HUB_LEDGER_KEY: ${HUB_LEDGER_KEY}
+      HUB_CALLS_SECRET: ${HUB_CALLS_SECRET}
+      HUB_DB_GUARD: ${HUB_DB_GUARD}
+      HUB_METRICS_TOKEN: ${HUB_METRICS_TOKEN}
+      HUB_PBX_URL: http://127.0.0.1:8095
+      HUB_PBX_SIGNING_KEY: ${HUB_PBX_SIGNING_KEY}
+      HUB_PBX_RING_TOKEN: ${RING_TOKEN}
+    volumes: [blobs:/var/lib/hub]
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+
+  calls:
+    <<: *hardened
+    build: ./backend   # the same image as api (built once, then cached); a local image must never be pulled
+    image: hub-backend
+    entrypoint: ["/app/hub-calls"]
+    environment:
+      <<: *hub
+      HUB_CALLS_ADDR: 127.0.0.1:8090
+    depends_on:
+      api: {condition: service_started}
+
+  callcenter:
+    <<: *hardened
+    build: ./call-management/callcenter
+    image: hub-callcenter
+    environment:
+      CC_ENV: dev
+      CC_HTTP_ADDR: 127.0.0.1:8095
+      CC_INTERNAL_ADDR: 127.0.0.1:8096
+      CC_HUB_ORIGINS: http://localhost:3000
+      CC_DATABASE_URL: postgres://callcenter_app:${CC_APP_PW}@127.0.0.1:${PG_PORT}/callcenter?sslmode=disable
+      CC_MIGRATE_URL: postgres://callcenter_owner:${CC_OWNER_PW}@127.0.0.1:${PG_PORT}/callcenter?sslmode=disable
+      CC_REDIS_URL: redis://:${REDIS_PASSWORD}@127.0.0.1:${REDIS_PORT}/2
+      CC_HUB_PUBLIC_KEY: ${CC_HUB_PUBLIC_KEY}
+      CC_INTERNAL_TOKEN: ${CC_INTERNAL_TOKEN}
+      CC_SIP_SECRET: ${CC_SIP_SECRET}
+      CC_KEK: ${CC_KEK}
+      CC_HUB_RING_URL: http://127.0.0.1:8080/v1/pbx/ring
+      CC_HUB_RING_TOKEN: ${RING_TOKEN}
+      CC_ARI_NODES: ast1|http://127.0.0.1:8088|callcenter|${ARI_PASSWORD}
+      CC_KAMAILIO_RPC: http://127.0.0.1:5066/RPC
+      CC_SIP_WSS_URL: ws://127.0.0.1:5066
+      CC_EDGE_ENDPOINT: kamailio
+    volumes: [recordings:/var/lib/callcenter/recordings]
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      asterisk: {condition: service_started}
+
+  web:
+    <<: *hardened
+    build: ./frontend
+    image: hub-web
+    environment:
+      HOST: 127.0.0.1
+      PORT: "3000"
+      NUXT_PUBLIC_API_BASE: http://localhost:8080
+    depends_on:
+      api: {condition: service_started}
+
+volumes:
+  pgdata:
+  redisdata:
+  blobs:
+  recordings:

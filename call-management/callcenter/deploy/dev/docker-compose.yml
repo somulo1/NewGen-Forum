@@ -1,7 +1,6 @@
 # Local telephony for development: Kamailio (browsers over ws://127.0.0.1:5066), rtpengine (WebRTC media) and one Asterisk
 # node (ARI on 127.0.0.1:8088). Host networking keeps SIP and audio addresses simple; nothing here is for a server.
-# ./dev.sh starts it; by hand: MEDIA_IP=<this machine's LAN address> docker compose up --build
-name: hub-telephony
+# ./dev.sh starts it (project hub-telephony); docker/up.sh includes it in the whole-project stack.
 services:
   rtpengine:
     build: { context: ., dockerfile: Dockerfile.edge }
@@ -12,6 +11,7 @@ services:
     restart: unless-stopped
 
   kamailio:
+    build: { context: ., dockerfile: Dockerfile.edge }
     image: hub-dev-edge
     depends_on: [rtpengine]
     network_mode: host
@@ -30,6 +30,7 @@ services:
   asterisk:
     image: andrius/asterisk:22.11.0_debian-trixie
     network_mode: host
+    user: "0:0"   # writes ari.conf with the password at start; loopback-only development node
     environment:
       ARI_PASSWORD: ${ARI_PASSWORD:?}
     volumes:

@@ -6,6 +6,12 @@ and a security and audit centre. Messages, posts, notes and files are end-to-end
 
 - [frontend/](frontend/) — Nuxt 3 single-page app. `cd frontend && npm install && npm run dev`
 - [backend/](backend/) — Go services (api, calls, worker). See [backend/README.md](backend/README.md)
+- [call-management/callcenter/](call-management/callcenter/) — the call centre service and its telephony configs
+
+**Everything from Docker images** (Linux): `docker/up.sh` builds and starts Postgres, Redis, the api, calls, the call centre,
+the web app and the local telephony (Kamailio, rtpengine, Asterisk), then opens nothing to the network but the audio ports.
+Open http://localhost:3000. Secrets are made once in `.env.docker` (never committed); `docker/up.sh down` stops it, data stays
+in Docker volumes. **Without Docker:** `./dev.sh`.
 
 ## How it fits together
 
