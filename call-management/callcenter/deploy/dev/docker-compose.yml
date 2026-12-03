@@ -6,7 +6,7 @@ services:
     build: { context: ., dockerfile: Dockerfile.edge }
     image: hub-dev-edge
     network_mode: host
-    command: rtpengine --foreground --log-stderr --table=-1 --interface=${MEDIA_IP:?set MEDIA_IP} --listen-ng=127.0.0.1:2223
+    command: rtpengine --foreground --log-stderr --table=-1 --interface=${MEDIA_IP:-127.0.0.1} --listen-ng=127.0.0.1:2223
       --port-min=30000 --port-max=30200
     restart: unless-stopped
 

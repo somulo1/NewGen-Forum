@@ -4,6 +4,7 @@
 #   docker/up.sh            build and start (secrets are made once in .env.docker, never committed)
 #   docker/up.sh down       stop (data stays in Docker volumes)
 #   docker/up.sh logs       follow the logs
+#   docker/up.sh ps         what is running
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 ENVF="$ROOT/.env.docker"
@@ -30,14 +31,16 @@ if [[ ! -f "$ENVF" ]]; then
   echo "secrets written to $ENVF (keep a copy; never commit it)"
 fi
 
+export MEDIA_IP=${MEDIA_IP:-$(ip route get 1.1.1.1 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "src") print $(i + 1)}')}
+export MEDIA_IP=${MEDIA_IP:-127.0.0.1}   # where browsers send call audio (this machine's LAN address)
+
 case "${1:-up}" in
   down) compose down ;;
   logs) compose logs -f ;;
+  ps) compose ps ;;
   up)
-    export MEDIA_IP=${MEDIA_IP:-$(ip route get 1.1.1.1 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "src") print $(i + 1)}')}
-    export MEDIA_IP=${MEDIA_IP:-127.0.0.1}
     compose up -d --build --wait
     compose ps
     echo "ready: http://localhost:3000  (api :8080, callcenter :8095, sip ws :5066; logs: docker/up.sh logs)" ;;
-  *) echo "usage: $0 [up|down|logs]" >&2; exit 2 ;;
+  *) echo "usage: $0 [up|down|logs|ps]" >&2; exit 2 ;;
 esac
