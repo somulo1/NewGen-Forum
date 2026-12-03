@@ -181,19 +181,28 @@ func TestPasswordResetFlow(t *testing.T) {
 		t.Fatal("no code was emailed")
 	}
 	c, q := e.do("POST", "/auth/reset/code", map[string]any{"reset_id": rid, "code": otp}, "")
-	if c != 200 || len(q["questions"].([]any)) != 3 {
+	qs, _ := q["questions"].([]any)
+	skipped, _ := q["skipped"].(bool)
+	if c != 200 || (!skipped && len(qs) != 3) || (skipped && len(qs) != 0) {
 		t.Fatalf("code step: %d %v", c, q)
 	}
-	// 3. quiz: wrong then right
-	if c, _ := e.do("POST", "/auth/reset/quiz", map[string]any{"reset_id": rid, "answers": []string{"rex", "mombasa", "hub primary"}}, ""); c != 400 {
-		t.Fatalf("wrong answers accepted: %d", c)
+	// 3. quiz (when it is switched on): wrong then right
+	if !skipped {
+		if c, _ := e.do("POST", "/auth/reset/quiz", map[string]any{"reset_id": rid, "answers": []string{"rex", "mombasa", "hub primary"}}, ""); c != 400 {
+			t.Fatalf("wrong answers accepted: %d", c)
+		}
+		if c, _ := e.do("POST", "/auth/reset/quiz", map[string]any{"reset_id": rid, "answers": []string{"REX", " nairobi ", "Hub   Primary"}}, ""); c != 200 {
+			t.Fatalf("right answers refused: %d", c)
+		}
 	}
-	if c, _ := e.do("POST", "/auth/reset/quiz", map[string]any{"reset_id": rid, "answers": []string{"REX", " nairobi ", "Hub   Primary"}}, ""); c != 200 {
-		t.Fatalf("right answers refused: %d", c)
+	// 4. the link email (sent after the reply)
+	var body string
+	var token []string
+	for i := 0; i < 200 && token == nil; i++ {
+		body = e.last(email)
+		token = tokRe.FindStringSubmatch(body)
+		time.Sleep(10 * time.Millisecond)
 	}
-	// 4. the link email
-	body := e.last(email)
-	token := tokRe.FindStringSubmatch(body)
 	if token == nil {
 		t.Fatalf("link email incomplete: %q", body)
 	}

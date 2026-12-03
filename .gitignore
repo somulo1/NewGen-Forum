@@ -43,3 +43,6 @@ Thumbs.db
 # Private documents (pitch decks, proposals): kept on this computer only, never pushed
 docs/
 .recordings/
+
+# load-test SIP credentials (cmd/loadcreds)
+devices.csv
