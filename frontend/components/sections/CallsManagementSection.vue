@@ -189,6 +189,7 @@
   <PbxCampaigns v-if="tab === 'campaigns'" />
   <PbxReports v-if="tab === 'reports'" />
   <PbxExtensions v-if="tab === 'extensions'" />
+  <PbxLines v-if="tab === 'lines'" />
   <PbxRouting v-if="tab === 'routing'" />
 
   <!-- settings -->
@@ -322,7 +323,7 @@ export default {
       const missed = this.pbx.history.filter((h) => /Missed/.test(h.result) && Date.now() - h.at < 86400000).length;
       return [{ k: 'history', l: 'Call history', n: missed }, { k: 'contacts', l: 'Contacts' }, { k: 'messages', l: 'Messages', n: this.pbx.threads.reduce((a, t) => a + t.unread, 0) },
         { k: 'voicemail', l: 'Voicemail', n: this.pbx.voicemail.filter((v) => !v.heard).length }, { k: 'recordings', l: 'Recordings' }, { k: 'campaigns', l: 'Campaigns' },
-        { k: 'monitor', l: 'Monitoring', n: this.pbx.alerts.length }, { k: 'reports', l: 'Reports' }, { k: 'routing', l: 'Routing', n: this.pbx.callbacks.filter((c) => c.status === 'Waiting').length }, { k: 'extensions', l: 'Extensions' }, { k: 'settings', l: 'Settings' }];
+        { k: 'monitor', l: 'Monitoring', n: this.pbx.alerts.length }, { k: 'reports', l: 'Reports' }, { k: 'routing', l: 'Routing', n: this.pbx.callbacks.filter((c) => c.status === 'Waiting').length }, { k: 'extensions', l: 'Extensions' }, { k: 'lines', l: 'Phone lines' }, { k: 'settings', l: 'Settings' }];
     },
     controls() {
       const c = this.pbx.call; if (!c) return [];
