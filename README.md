@@ -11,7 +11,8 @@ and a security and audit centre. Messages, posts, notes and files are end-to-end
 **Everything from Docker images** (Linux): `docker/up.sh` builds and starts Postgres, Redis, the api, calls, the call centre,
 the web app and the local telephony (Kamailio, rtpengine, Asterisk), then opens nothing to the network but the audio ports.
 Open http://localhost:3000. Secrets are made once in `.env.docker` (never committed); `docker/up.sh down` stops it, data stays
-in Docker volumes. **Without Docker:** `./dev.sh`.
+in Docker volumes. The Docker stack has its own database: `docker/up.sh import` copies in the accounts, data, files and keys
+of the `./dev.sh` setup (and the api reads mail and seed settings from `backend/.env`). **Without Docker:** `./dev.sh`.
 
 ## How it fits together
 

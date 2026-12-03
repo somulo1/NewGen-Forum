@@ -5,6 +5,7 @@
 #   docker/up.sh down       stop (data stays in Docker volumes)
 #   docker/up.sh logs       follow the logs
 #   docker/up.sh ps         what is running
+#   docker/up.sh import     bring in the accounts, data and files of the ./dev.sh setup (replaces the Docker data)
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 ENVF="$ROOT/.env.docker"
@@ -38,9 +39,10 @@ case "${1:-up}" in
   down) compose down ;;
   logs) compose logs -f ;;
   ps) compose ps ;;
+  import) "$ROOT/docker/import-local.sh" ;;
   up)
     compose up -d --build --wait
     compose ps
     echo "ready: http://localhost:3000  (api :8080, callcenter :8095, sip ws :5066; logs: docker/up.sh logs)" ;;
-  *) echo "usage: $0 [up|down|logs|ps]" >&2; exit 2 ;;
+  *) echo "usage: $0 [up|down|logs|ps|import]" >&2; exit 2 ;;
 esac

@@ -52,8 +52,12 @@ services:
     <<: *hardened
     build: ./backend
     image: hub-backend
+    env_file: &hubenv   # mail, seed accounts, TURN, file servers of the ./dev.sh setup; the values below win
+      - path: backend/.env
+        required: false
     environment: &hub
       HUB_ENV: dev
+      HUB_REDIS: "on"
       HUB_HTTP_ADDR: 127.0.0.1:8080
       HUB_ALLOWED_ORIGINS: http://localhost:3000
       HUB_DATABASE_URL: postgres://hub_app:${HUB_APP_PW}@127.0.0.1:${PG_PORT}/hub?sslmode=disable
@@ -83,6 +87,7 @@ services:
     build: ./backend   # the same image as api (built once, then cached); a local image must never be pulled
     image: hub-backend
     entrypoint: ["/app/hub-calls"]
+    env_file: *hubenv
     environment:
       <<: *hub
       HUB_CALLS_ADDR: 127.0.0.1:8090
