@@ -21,6 +21,8 @@ if [[ ! -f "$ENVF" ]]; then
   } > "$ENVF"
   rm -f "$key"
 fi
+grep -q '^CC_KEK=' "$ENVF" || echo "CC_KEK=$(openssl rand -base64 32)" >> "$ENVF"
+grep -q '^RING_TOKEN=' "$ENVF" || echo "RING_TOKEN=$(rnd)" >> "$ENVF"
 set -a; source "$ENVF"; set +a
 
 $PSQL -d postgres -v ON_ERROR_STOP=1 -q <<SQL >/dev/null
@@ -42,6 +44,9 @@ HUB_PBX_SIGNING_KEY=$HUB_PBX_SIGNING_KEY
 CC_HUB_PUBLIC_KEY=$CC_HUB_PUBLIC_KEY
 CC_INTERNAL_TOKEN=$CC_INTERNAL_TOKEN
 CC_SIP_SECRET=$CC_SIP_SECRET
+CC_KEK=$CC_KEK
+CC_HUB_RING_TOKEN=$RING_TOKEN
+HUB_PBX_RING_TOKEN=$RING_TOKEN
 CC_MIGRATE_URL=postgres://callcenter_owner:$CC_OWNER_PW@127.0.0.1:5433/callcenter?sslmode=disable
 CC_DATABASE_URL=postgres://callcenter_app:$CC_APP_PW@127.0.0.1:5433/callcenter?sslmode=disable
 OUT

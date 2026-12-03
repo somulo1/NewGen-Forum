@@ -28,6 +28,7 @@ services:
     build: ..
     network_mode: host
     env_file: .env
+    volumes: ["/etc/callcenter/tls:/etc/callcenter/tls:ro", "recordings:/var/lib/callcenter/recordings"]
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
@@ -56,5 +57,6 @@ services:
     restart: unless-stopped
 
 volumes:
+  recordings:
   pgdata:
   redisdata:

@@ -49,7 +49,7 @@ func New(a *app.App) *Module {
 	return m
 }
 
-func (m *Module) Public(chi.Router) {}
+func (m *Module) Public(r chi.Router) { r.Post("/pbx/ring", httpx.Wrap(m.ring)) }
 
 func (m *Module) Private(r chi.Router) {
 	r.Post("/pbx/token", httpx.Wrap(m.token))

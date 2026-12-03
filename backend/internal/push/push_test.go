@@ -133,6 +133,11 @@ func TestComposeKeepsDetailsToWhatTheOrganizationAllows(t *testing.T) {
 		if !ok || !c.note.Urgent || c.note.Body != "Incoming video call" || (c.note.Title == "Ann") != detail {
 			t.Fatalf("details=%v call %+v", detail, c.note)
 		}
+		ring, _ := json.Marshal(map[string]string{"call": "c2", "from": "+254700000001"})
+		r, ok := s.compose(context.Background(), realtime.Event{Type: "pbx.ringing", Channel: realtime.AcctChannel(acct), Org: org.String(), Data: ring})
+		if !ok || !r.note.Urgent || r.note.Data["kind"] != "pbx" || strings.Contains(r.note.Body, "+254700000001") != detail {
+			t.Fatalf("details=%v phone call %+v", detail, r.note)
+		}
 	}
 	if wanted(realtime.Event{Type: "message.reaction", Channel: "conv:x"}) || wanted(realtime.Event{Type: "notification", Channel: "org:x"}) {
 		t.Fatal("only notifications, calls and new messages are pushed")

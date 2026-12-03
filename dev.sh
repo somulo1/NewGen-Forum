@@ -59,6 +59,7 @@ fi
 export CC_ENV=dev CC_HTTP_ADDR=${CC_HTTP_ADDR:-127.0.0.1:8095} CC_INTERNAL_ADDR=${CC_INTERNAL_ADDR:-127.0.0.1:8096}
 export CC_HUB_ORIGINS=${CC_HUB_ORIGINS:-http://localhost:3000}
 export HUB_PBX_URL=${HUB_PBX_URL:-http://127.0.0.1:${CC_HTTP_ADDR##*:}}
+export CC_HUB_RING_URL=${CC_HUB_RING_URL:-http://127.0.0.1:${HUB_HTTP_ADDR##*:}/v1/pbx/ring} CC_RECORDINGS_DIR=${CC_RECORDINGS_DIR:-$CC_DIR/.recordings}
 
 go build -o bin/hub-api . ; go build -o bin/hub-calls ./cmd/calls
 (cd "$CC_DIR" && go build -o "$ROOT/backend/bin/callcenter" ./cmd/callcenter)

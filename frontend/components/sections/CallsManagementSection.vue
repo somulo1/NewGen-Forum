@@ -5,8 +5,10 @@
   <div class="pbx-top">
   <header class="pbx-head">
     <h1>Calls management</h1>
-    <button type="button" class="pbx-btn ghost small" @click="simOpen = true" title="Hear what customers hear when they call, then take the call">Call in as a customer</button>
-    <span class="pbx-demo" title="Calls, sounds and data are samples until the phone system is connected">Sample mode</span>
+    <button v-if="!pbx.live" type="button" class="pbx-btn ghost small" @click="simOpen = true" title="Hear what customers hear when they call, then take the call">Call in as a customer</button>
+    <span v-if="!pbx.live" class="pbx-demo" title="Calls, sounds and data are samples until the phone system is connected">Sample mode</span>
+    <span v-else :class="['pbx-demo', 'pbx-line', pbx.line]" :title="pbx.line === 'online' ? 'This browser rings for your extension' : 'This browser is not signed in to your extension'">Ext {{ pbx.live.extension }} · {{ pbx.line === 'online' ? 'Online' : 'Offline' }}</span>
+    <span v-if="pbx.lineErr" class="pbx-err" role="alert">{{ pbx.lineErr }}</span>
     <label class="pbx-presence">
       <span :class="['pbx-dot', presenceTone]" aria-hidden="true"></span>
       <span class="pbx-vh">My status</span>
@@ -294,6 +296,7 @@
 import { useHubStore } from '~/composables/useHub';
 import { TUNES, GREETING, startTune, stopTune, keyTone, englishVoices } from '~/logic/pbx/sounds.js';
 import { removeGreeting, addGreeting, dismissAlert } from '~/logic/pbx/store.js';
+import { connectPbx } from '~/logic/pbx/live.js';
 import { pbx, dial, simulateIncoming, answer, decline, endCall, toggleHold, swapTo, sendDtmf, transfer, completeTransfer, cancelTransfer, addToConference, dropFromConference, park, unpark, finishWrap,
   sendMessage, startThread, supervise, setAgentQueue, setPresence, saveSettings, markHeard, deleteVoicemail, startClock, stopClock, customerOf, customerByNumber, showNumber, fmtDur, fmtWhen, money, norm, logAudit } from '~/logic/pbx/store.js';
 
@@ -310,7 +313,7 @@ export default {
         { l: 'KYC documents', t: () => 'Please upload a clear photo of your ID and a selfie in the app to finish verification.' }
       ] };
   },
-  mounted() { this.measureTop(); this._onRs = () => { this.measureTop(); this.callW = this.clampW(this.callW); }; window.addEventListener('resize', this._onRs); startClock(); this.loadDevices(false); if (window.speechSynthesis) { const bump = () => { this.voicesTick++; }; window.speechSynthesis.addEventListener ? window.speechSynthesis.addEventListener('voiceschanged', bump) : (window.speechSynthesis.onvoiceschanged = bump); bump(); } try { const w = +localStorage.getItem('hub.pbx.callW'); if (w) this.callW = this.clampW(w); } catch (e) { /* private window */ } },
+  mounted() { this.measureTop(); this._onRs = () => { this.measureTop(); this.callW = this.clampW(this.callW); }; window.addEventListener('resize', this._onRs); startClock(); connectPbx(useHubStore().logic.srv); this.loadDevices(false); if (window.speechSynthesis) { const bump = () => { this.voicesTick++; }; window.speechSynthesis.addEventListener ? window.speechSynthesis.addEventListener('voiceschanged', bump) : (window.speechSynthesis.onvoiceschanged = bump); bump(); } try { const w = +localStorage.getItem('hub.pbx.callW'); if (w) this.callW = this.clampW(w); } catch (e) { /* private window */ } },
   beforeUnmount() { window.removeEventListener('resize', this._onRs); stopClock(); stopTune(); },
   watch: { 'pbx.call.onHold'(v) { if (!v && this.hearHold) { stopTune(); this.hearHold = false; } }, 'pbx.call'(v) { if (!v) { this.panel = ''; if (this.hearHold) { stopTune(); this.hearHold = false; } } } },
   computed: {
@@ -467,6 +470,7 @@ export default {
 .pbx .warn { color: var(--k-FFB86B,#FFB86B); }
 .pbx-vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .pbx-demo { font-size: 12px; padding: 4px 10px; border-radius: 12px; background: rgba(255,184,107,0.16); color: var(--k-FFB86B,#FFB86B); }
+.pbx-line.online { background: rgba(80,250,123,0.14); color: var(--k-50FA7B,#50FA7B); }
 .pbx-presence { position: relative; display: inline-flex; align-items: center; gap: 8px; padding: 0 4px 0 12px; height: 38px; border-radius: 19px; border: 1px solid var(--k-2A3832,#2A3832); background: var(--k-16201C,#16201C); }
 .pbx-presence select { height: 34px; border: 0; background: transparent; color: var(--k-E8EFEA,#E8EFEA); font-size: 13px; }
 .pbx-dot { width: 10px; height: 10px; border-radius: 50%; }

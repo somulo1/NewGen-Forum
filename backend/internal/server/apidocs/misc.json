@@ -1214,5 +1214,37 @@
    "token": "string, required. The platform's push address",
    "platform": "string, required. android | ios"
   }
+ },
+ "POST /v1/pbx/token": {
+  "summary": "Get a pass for the call management service",
+  "description": "Issues a 5-minute pass, signed with Hub's Ed25519 key, that the phone system (call management service) accepts on its own API. It names the person, the organization and the phone-system permissions the person's role holds (calls.use, calls.supervise, calls.routing.manage, calls.admin, calls.reports, calls.audit). Ask again before it expires.",
+  "access": "a role with Calls management: Use phone, while the organization has the Calls management widget switched on",
+  "status": 200,
+  "response": {
+   "token": "string. The pass (a JWT)",
+   "expires_at": "time",
+   "url": "string. The phone system's address"
+  },
+  "errors": {
+   "403": "The widget is off, or the role holds no Calls management permission",
+   "503": "pbx_off: the phone system is not set up"
+  }
+ },
+ "POST /v1/pbx/ring": {
+  "summary": "Wake a person's phone for a ringing call",
+  "description": "Called by the call management service, never by people. Sends the person a pbx.ringing live event and an urgent push so the Hub phone app wakes, signs in to the extension and takes the call the phone system is holding for it. The push names the caller's number only when the organization allows details in notifications.",
+  "access": "the call management service, with the shared ring token in X-Ring-Token",
+  "status": 202,
+  "request": {
+   "org": "uuid",
+   "person": "uuid",
+   "call": "uuid",
+   "from": "string. The caller's number (optional)"
+  },
+  "errors": {
+   "400": "A field is missing or not an id",
+   "403": "Wrong or missing ring token",
+   "404": "No active person with an account"
+  }
  }
 }

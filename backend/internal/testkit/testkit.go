@@ -54,6 +54,12 @@ func New(t *testing.T) *Env {
 // Do sends a JSON request as a client with its own address (so per-address rate limits never couple unrelated tests).
 func (e *Env) Do(method, path string, body any, token string) (int, map[string]any) {
 	e.T.Helper()
+	return e.DoFrom(fmt.Sprintf("10.%d.%d.%d", uuid.New().ID()%250, uuid.New().ID()%250, uuid.New().ID()%250), method, path, body, token)
+}
+
+// DoFrom sends a JSON request from one client address (to test what an address does over several requests).
+func (e *Env) DoFrom(ip, method, path string, body any, token string) (int, map[string]any) {
+	e.T.Helper()
 	var rd *bytes.Reader
 	if body != nil {
 		b, _ := json.Marshal(body)
@@ -63,7 +69,7 @@ func (e *Env) Do(method, path string, body any, token string) (int, map[string]a
 	}
 	req, _ := http.NewRequest(method, e.Srv.URL+"/v1"+path, rd)
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("X-Forwarded-For", fmt.Sprintf("10.%d.%d.%d", uuid.New().ID()%250, uuid.New().ID()%250, uuid.New().ID()%250))
+	req.Header.Set("X-Forwarded-For", ip)
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}

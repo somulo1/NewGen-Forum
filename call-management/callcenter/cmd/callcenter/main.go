@@ -29,6 +29,7 @@ import (
 	"callcenter/internal/ops"
 	"callcenter/internal/outbound"
 	"callcenter/internal/presence"
+	"callcenter/internal/ring"
 	"callcenter/internal/routing"
 	"callcenter/internal/server"
 	"callcenter/internal/store"
@@ -81,7 +82,8 @@ func run() error {
 	kam := &edge.Kamailio{URLs: cfg.KamailioRPC, Token: cfg.InternalTk, HTTP: privHTTP(3 * time.Second)}
 	dir := &directory.Service{St: st, Cfg: cfg, Edge: kam, Presence: pres, Now: now}
 	router := &routing.Router{St: st, Presence: pres, Now: now}
-	eng := &engine.Engine{Cfg: cfg, St: st, Calls: callStore, Router: router, Dir: dir, Limits: lim, R: rdb, Replica: replicaID(), Now: now}
+	eng := &engine.Engine{Cfg: cfg, St: st, Calls: callStore, Router: router, Dir: dir, Limits: lim, R: rdb, Replica: replicaID(), Now: now,
+		Ring: ring.New(cfg.HubRingURL, cfg.HubRingToken, &http.Client{Timeout: 5 * time.Second})}
 	ariHTTP := privHTTP(5 * time.Second)
 	for _, n := range cfg.Nodes {
 		eng.AddNode(n.Name, ari.New(n.URL, n.User, n.Pass, cfg.ARIApp, ariHTTP))

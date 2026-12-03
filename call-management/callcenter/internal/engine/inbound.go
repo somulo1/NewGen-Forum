@@ -91,6 +91,9 @@ func (n *node) ringTargets(ctx context.Context, st *state, slug string, targets 
 		ext := t.Extension
 		st.Legs[ch] = &leg{Extension: &ext, Person: t.Person, Claimed: true}
 		n.byChan[ch] = st
+		if t.Person != nil && n.e.Ring != nil {
+			n.e.Ring.Ring(st.Org.ID, *t.Person, st.Call.ID, st.Call.From)
+		}
 		if started++; started == limit {
 			break
 		}

@@ -174,7 +174,7 @@ func (e *env) phoneLogin(email string, p phone) map[string]any {
 	if len(mails) <= before {
 		e.t.Fatal("no confirmation email")
 	}
-	c := codeRe.FindStringSubmatch(mails[len(mails)-1])[1]
+	c := codeRe.FindStringSubmatch(mails[0])[1] // newest first
 	code, tok := e.do("POST", "/auth/login", map[string]any{"email": email, "password": "Passw0rdOK", "device": p.login(email), "device_code": c}, "")
 	if code != 200 {
 		e.t.Fatalf("confirmed phone login %d %v", code, tok)

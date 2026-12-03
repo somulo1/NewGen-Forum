@@ -2,7 +2,9 @@ package security_test
 
 import (
 	"bytes"
+	"fmt"
 	"io"
+	"math/rand/v2"
 	"net/http"
 	"strings"
 	"testing"
@@ -117,8 +119,9 @@ func TestSignInBlocksAreRecordedForMembersAndStrangers(t *testing.T) {
 		e.Do("POST", "/auth/login", map[string]any{"email": victim.Email, "password": "Wrong-pass1"}, "")
 	}
 	// someone with no account keeps trying until the address is blocked
+	ip := fmt.Sprintf("10.251.%d.%d", rand.IntN(250), rand.IntN(250))
 	for i := 0; i < 40; i++ {
-		e.Do("POST", "/auth/login", map[string]any{"email": "nobody@stranger.example", "password": "Wrong-pass1"}, "")
+		e.DoFrom(ip, "POST", "/auth/login", map[string]any{"email": "nobody@stranger.example", "password": "Wrong-pass1"}, "")
 	}
 	bl := e.MustDo(200, "GET", "/security/blocks?days=7", nil, ownerU.Access)["blocks"].([]any)
 	var member, stranger bool

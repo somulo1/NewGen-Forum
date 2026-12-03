@@ -66,9 +66,11 @@ type Config struct {
 	EmailDomains []string
 	FileServers  []string // S3-compatible file servers, tried in order: s3://KEY:SECRET@host/bucket?region=..
 	MaxUpload    int64    // bytes of ciphertext per file
-	// The call management service (call-management/callsvc): its public URL and the Ed25519 seed that signs its passes.
-	PBXURL  string
-	PBXSeed []byte
+	// The call management service (call-management/callcenter): its public URL, the Ed25519 seed that signs its passes, and
+	// the token it shows when asking Hub to wake a phone for a ringing call.
+	PBXURL       string
+	PBXSeed      []byte
+	PBXRingToken string
 }
 
 // SFUNode is one media server (or a load-balanced region of them): its HTTP base URL and the API key pair shared with it.
@@ -187,6 +189,7 @@ func Load() (*Config, error) {
 		RoomsOrg: int(num("HUB_CALL_ROOMS_ORG", 100)), RoomsTotal: int(num("HUB_CALL_ROOMS_TOTAL", 100000)),
 	}
 	c.PBXURL = strings.TrimRight(os.Getenv("HUB_PBX_URL"), "/")
+	c.PBXRingToken = strings.TrimSpace(os.Getenv("HUB_PBX_RING_TOKEN"))
 	c.AllowedOrigins = strings.Split(get("HUB_ALLOWED_ORIGINS", "http://localhost:3000"), ",")
 	var err error
 	for name, dst := range map[string]*[]byte{"HUB_KEK": &c.KEK, "HUB_MAC_KEY": &c.MACKey, "HUB_BLIND_KEY": &c.BlindKey, "HUB_TOKEN_KEY": &c.TokenKey, "HUB_LEDGER_KEY": &c.LedgerKey, "HUB_CALLS_SECRET": &c.CallsSecret, "HUB_PBX_SIGNING_KEY": &c.PBXSeed} {

@@ -52,7 +52,13 @@ type Engine struct {
 	R       *redis.Client
 	Replica string
 	Now     func() time.Time
+	Ring    Ringer
 	nodes   map[string]*node
+}
+
+// Ringer wakes the phone of a person whose extension is ringing (a push through Hub).
+type Ringer interface {
+	Ring(org, person, call uuid.UUID, from string)
 }
 
 type node struct {

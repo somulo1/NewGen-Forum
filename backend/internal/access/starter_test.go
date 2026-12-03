@@ -47,27 +47,32 @@ func TestStarterRolesAreIdempotentAndSeparateFromDemo(t *testing.T) {
 		}
 		return added
 	}
-	if n := apply(); n != 9 {
+	approvals := `select count(*) from hub.approval_flows where levels > 0`
+	before := count(approvals) // the catalogue's own defaults (a project gate needs one sign-off)
+	if n := apply(); n != len(access.StarterPack().Roles) {
 		t.Fatalf("starter roles added: %d", n)
 	}
-	if n := count(`select count(*) from hub.roles`); n != 10 {
+	if n := count(`select count(*) from hub.roles`); n != len(access.StarterPack().Roles)+1 {
 		t.Fatalf("roles after: %d", n)
 	}
 	if n := count(`select count(*) from hub.default_role`); n != 1 {
 		t.Fatalf("a default role must be set: %d", n)
 	}
-	if n := count(`select count(*) from hub.approval_flows where levels > 0`); n != 0 {
+	if n := count(approvals); n != before {
 		t.Fatalf("the starter pack must not turn on approvals: %d", n)
 	}
 	// the organization changes a role; applying again must not touch it
+	if n := count(`select count(*) from hub.role_rights where role_id=(select id from hub.roles where key='staff')`); n == 0 {
+		t.Fatal("the starter Staff role should hold rights")
+	}
 	_ = e.A.DB.WithOrg(ctx, org, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `delete from hub.role_rights where role_id=(select id from hub.roles where key='guest')`)
+		_, err := tx.Exec(ctx, `delete from hub.role_rights where role_id=(select id from hub.roles where key='staff')`)
 		return err
 	})
 	if n := apply(); n != 0 {
 		t.Fatalf("running again should add nothing, added %d", n)
 	}
-	if n := count(`select count(*) from hub.role_rights where role_id=(select id from hub.roles where key='guest')`); n != 0 {
+	if n := count(`select count(*) from hub.role_rights where role_id=(select id from hub.roles where key='staff')`); n != 0 {
 		t.Fatalf("running again must not restore rights the organization removed: %d", n)
 	}
 	for _, r := range access.StarterPack().Roles {

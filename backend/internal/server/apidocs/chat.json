@@ -283,6 +283,23 @@
   },
   "response": null
  },
+ "GET /v1/conversations/{id}/reads": {
+  "summary": "Who has read the conversation, and up to when",
+  "description": "Lists each member and when the newest message they have read was sent (null when they have read nothing). Only members of the conversation may ask.",
+  "access": "a member of the conversation",
+  "status": 200,
+  "response": {
+   "readers": [
+    {
+     "person": "uuid. A member",
+     "at": "time or null. When the newest message they have read was sent"
+    }
+   ]
+  },
+  "errors": {
+   "404": "No such conversation, or the caller is not a member"
+  }
+ },
  "POST /v1/conversations/{id}/messages": {
   "summary": "Send a message",
   "description": "The message is sealed on the device: the sender picks the id (it is part of what the signature covers), chooses the key generation and sends the base64 envelope. The server checks that the sender may post here (forum posting rules, mute, role) and that the bytes look like an envelope; it cannot read the text. An `edit` is a new message of type `edit` whose `reply_to` is the original.",

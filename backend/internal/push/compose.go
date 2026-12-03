@@ -20,7 +20,7 @@ var pushTypes = map[string]bool{"text": true, "poll": true, "memo": true, "annou
 
 func wanted(e realtime.Event) bool {
 	switch e.Type {
-	case "notification", "call.incoming", "call.started":
+	case "notification", "call.incoming", "call.started", "pbx.ringing":
 		return strings.HasPrefix(e.Channel, "acct:")
 	case "message.new":
 		return strings.HasPrefix(e.Channel, "conv:")
@@ -80,6 +80,17 @@ func (s *Service) compose(ctx context.Context, e realtime.Event) (job, bool) {
 		}
 		return job{org, []uuid.UUID{idAfter(e.Channel, "acct:")}, Note{Title: title, Body: body, Tag: "call:" + c.Call, Urgent: true,
 			Data: map[string]string{"kind": "call", "call": c.Call, "conversation": c.Conversation, "context": c.Context}}}, true
+	case "pbx.ringing":
+		var c struct{ Call, From string }
+		if json.Unmarshal(e.Data, &c) != nil {
+			return job{}, false
+		}
+		body := "Incoming phone call"
+		if detail && c.From != "" {
+			body = "Incoming phone call from " + c.From
+		}
+		return job{org, []uuid.UUID{idAfter(e.Channel, "acct:")}, Note{Title: "Hub", Body: body, Tag: "pbx:" + c.Call, Urgent: true,
+			Data: map[string]string{"kind": "pbx", "call": c.Call}}}, true
 	case "message.new":
 		return s.chatNote(ctx, org, idAfter(e.Channel, "conv:"), e.Data, detail)
 	}

@@ -17,6 +17,8 @@ function open(logic, srv, d, tries = 0) {
     if (local) logic.setState({ forum: local, panelKind: 'forum', mode: logic.isMobileViewport() ? 'page' : 'docked', tab: 'discussions' }); else again();
   } else if (d.kind === 'notification') {
     logic.setState({ notifOpen: true });
+  } else if (d.kind === 'pbx') {
+    logic.setState({ section: 'pbx' });   // the phone signs in as the app starts and takes the call the system is holding
   }
   // a call: its card is already showing from the live connection
 }

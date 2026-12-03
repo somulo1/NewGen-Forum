@@ -34,6 +34,7 @@
     "@tiptap/vue-3": "^3.32.0",
     "@tiptap/y-tiptap": "3.2.0",
     "emojibase-data": "^15.3.2",
+    "jssip": "3.14.0",
     "livekit-client": "^2.15.0",
     "nuxt": "4.7.0",
     "qrcode": "^1.5.4",

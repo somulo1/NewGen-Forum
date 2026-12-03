@@ -126,6 +126,7 @@ export async function startServerSync(logic, request, session, bytes) {
   logic.forceUpdate();
   await shell;
   startPush(logic, srv).catch(() => {});   // the phone app: pushes while Hub is closed (the chats are in, so a tap can open one)
+  import('~/logic/pbx/live.js').then((m) => m.connectPbx(srv)).catch(() => {});   // rings here for calls to my extension, on any page
   const lazy = srv.lazy = createLazy(logic, LAZY);
   // the bell shows overdue tickets and shared notes show in chats, so those two arrive quietly a moment after the first screen
   lazy.later(['tickets', 'notes']);
