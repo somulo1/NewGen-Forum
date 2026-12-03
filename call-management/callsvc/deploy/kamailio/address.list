@@ -1,0 +1,3 @@
+# grp ip mask port tag  (group 1 = Asterisk nodes: the only sources trusted to ring devices)
+1 10.0.0.30 32 0
+1 10.0.0.31 32 0

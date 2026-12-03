@@ -14,6 +14,7 @@ import (
 	"hub/internal/modules/keys"
 	"hub/internal/modules/live"
 	"hub/internal/modules/org"
+	"hub/internal/modules/pbx"
 	"hub/internal/modules/people"
 	"hub/internal/modules/projects"
 	"hub/internal/modules/roles"
@@ -52,5 +53,6 @@ func All(a *app.App, au *auth.Service) []server.Module {
 		notify.New(a),
 		push.NewModule(a),
 		tones.New(a),
+		pbx.New(a),
 	}
 }

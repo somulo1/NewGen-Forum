@@ -355,6 +355,19 @@
     "Edit own messages",
     "Delete own messages"
    ]
+  },
+  {
+   "key": "pbx",
+   "label": "Calls management",
+   "tint": "#7FE0C9",
+   "rights": [
+    "Use phone",
+    "Supervise calls",
+    "Manage call routing",
+    "Manage phone system",
+    "View call reports",
+    "View call audit log"
+   ]
   }
  ],
  "flows": [

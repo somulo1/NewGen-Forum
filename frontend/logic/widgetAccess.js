@@ -5,7 +5,8 @@
 export const SEE_RIGHT = {
   announcements: 'View', tickets: 'View', projects: 'View', files: 'View', awards: 'View', calendar: 'View', performance: 'View',
   memos: 'Read', newsletter: 'Read', jobposts: 'Read', sessions: 'Join', secureshare: 'Create link',
-  departments: 'View dashboard', sectors: 'View dashboard', branches: 'View dashboard', units: 'View dashboard'
+  departments: 'View dashboard', sectors: 'View dashboard', branches: 'View dashboard', units: 'View dashboard',
+  pbx: 'Use phone'
 };
 
 export const switchedOn = (wc, id) => { const c = (wc || {})[id]; return !!c && c.enabled === true; };

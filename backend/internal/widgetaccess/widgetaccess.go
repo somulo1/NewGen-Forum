@@ -29,6 +29,7 @@ var seeRight = map[string]string{
 	"announcements": "View", "tickets": "View", "projects": "View", "files": "View", "awards": "View", "calendar": "View",
 	"performance": "View", "memos": "Read", "newsletter": "Read", "jobposts": "Read", "sessions": "Join", "secureshare": "Create link",
 	"departments": "View dashboard", "sectors": "View dashboard", "branches": "View dashboard", "units": "View dashboard",
+	"pbx": "Use phone",
 }
 
 // SeeRight names the right that shows a widget to a role ("" when the widget has none and is for everyone once switched on).
