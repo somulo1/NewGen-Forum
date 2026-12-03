@@ -41,23 +41,23 @@
         <tbody>
           <tr v-for="t in trunks" :key="t.id">
             <td><b>{{ t.name }}</b></td><td>{{ t.transport }}://{{ t.host }}:{{ t.port }}</td>
-            <td>{{ t.register ? 'Registers as ' + t.username : 'By address: ' + t.inbound_ips.join(', ') }}</td>
+            <td>{{ t.register ? 'Registers as ' + t.username : 'By address' + (t.username ? ', signs in as ' + t.username : '') }}</td>
             <td>{{ t.active ? 'On' : 'Off' }}</td>
             <td><button type="button" class="pbx-btn ghost small danger" :disabled="busy" @click="dropTrunk(t)">Remove</button></td>
           </tr>
         </tbody>
       </table></div>
       <form class="ln-form" @submit.prevent="addTrunk">
-        <label>Name<input v-model.trim="tr.name" required maxlength="60" placeholder="Safaricom"></label>
-        <label>Carrier host<input v-model.trim="tr.host" required placeholder="sip.carrier.com"></label>
+        <label class="ln-wide">Carrier<select v-model="tr.carrier" @change="pick"><option v-for="c in carriers" :key="c.id" :value="c.id">{{ c.name }}</option></select></label>
+        <p v-if="preset.note" class="pbx-sub ln-wide">{{ preset.note }}</p>
+        <label>Name<input v-model.trim="tr.name" required maxlength="60" placeholder="Main carrier"></label>
+        <label>Carrier host<input v-model.trim="tr.host" required :placeholder="preset.hostHint || preset.host || 'sip.carrier.com'"></label>
         <label>Transport<select v-model="tr.transport" @change="tr.port = tr.transport === 'tls' ? 5061 : 5060"><option>tls</option><option>tcp</option><option>udp</option></select></label>
         <label>Port<input v-model.number="tr.port" type="number" min="1" max="65535" required></label>
-        <label class="ln-check"><input v-model="tr.register" type="checkbox"> Sign in with a user name</label>
-        <template v-if="tr.register">
-          <label>User name<input v-model.trim="tr.username" required maxlength="128" autocomplete="off"></label>
-          <label>Password<input v-model="tr.password" type="password" required maxlength="128" autocomplete="new-password"></label>
-        </template>
-        <label v-else>Carrier addresses<input v-model.trim="tr.ips" required placeholder="203.0.113.10, 203.0.113.0/28"></label>
+        <label>User name<input v-model.trim="tr.username" :required="tr.register" maxlength="128" autocomplete="off"></label>
+        <label>Password<input v-model="tr.password" type="password" :required="tr.register" maxlength="128" autocomplete="new-password"></label>
+        <label class="ln-check"><input v-model="tr.register" type="checkbox"> Register with the carrier</label>
+        <label v-if="!tr.register" class="ln-wide">Carrier addresses (where its calls come from)<input v-model.trim="tr.ips" required placeholder="203.0.113.10, 203.0.113.0/28"></label>
         <button type="submit" class="pbx-btn" :disabled="busy">Add line</button>
       </form>
     </div>
@@ -69,11 +69,11 @@
 <script>
 import { useHubStore } from '~/composables/useHub';
 import { pbxApi } from '~/logic/pbx/live.js';
-
-const blankTrunk = () => ({ name: '', host: '', transport: 'tls', port: 5061, register: true, username: '', password: '', ips: '' });
+import { CARRIERS, blankTrunk, fromCarrier } from '~/logic/pbx/carriers.js';
 
 export default {
-  data: () => ({ state: 'loading', err: '', note: '', busy: false, trunks: [], numbers: [], tr: blankTrunk(), num: { e164: '', label: '', trunk_id: '' } }),
+  data: () => ({ state: 'loading', err: '', note: '', busy: false, trunks: [], numbers: [], tr: blankTrunk(), num: { e164: '', label: '', trunk_id: '' }, carriers: CARRIERS }),
+  computed: { preset() { return CARRIERS.find((c) => c.id === this.tr.carrier) || {}; } },
   mounted() { this.load(); },
   methods: {
     api() { return pbxApi(useHubStore().logic.srv); },
@@ -89,6 +89,7 @@ export default {
       this.trunks = t.trunks || []; this.numbers = n.numbers || [];
       if (!this.trunks.some((x) => x.id === this.num.trunk_id)) this.num.trunk_id = this.trunks[0] ? this.trunks[0].id : '';
     },
+    pick() { this.tr = fromCarrier(this.tr.carrier, this.tr); },
     trunkName(id) { const t = this.trunks.find((x) => x.id === id); return t ? t.name : '—'; },
     async run(fn) {
       this.busy = true; this.err = '';
@@ -97,7 +98,7 @@ export default {
     async addTrunk() {
       const t = this.tr;
       const body = { name: t.name, host: t.host.toLowerCase(), transport: t.transport, port: t.port, register: t.register, priority: 10, active: true,
-        username: t.register ? t.username : '', password: t.register ? t.password : '', inbound_ips: t.register ? [] : t.ips.split(/[\s,]+/).filter(Boolean) };
+        username: t.username, password: t.password, inbound_ips: t.register ? [] : t.ips.split(/[\s,]+/).filter(Boolean) };
       if (await this.run(() => this.api().call('POST', '/admin/trunks', body))) this.tr = blankTrunk();
     },
     dropTrunk(t) {
@@ -122,6 +123,7 @@ export default {
 .ln-form label { display: grid; gap: 4px; font-size: 13px; color: var(--k-9DB0A6, #9DB0A6); }
 .ln-form input:not([type=checkbox]), .ln-form select { min-height: 38px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--k-24322C, #24322C); background: transparent; color: inherit; }
 .ln-form .ln-check { display: flex; align-items: center; gap: 8px; min-height: 38px; }
+.ln-wide { grid-column: 1 / -1; }
 .ln-act { display: flex; gap: 6px; }
 .danger { color: #FF8A80; }
 </style>
