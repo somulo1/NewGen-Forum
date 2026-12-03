@@ -3,96 +3,123 @@
 ## 2.1 The pieces
 
 ```
-                        ┌──────────────────────────── Hub (browser) ─────────────────────────────┐
-                        │  Calls management screens          Yeastar WebRTC SDK (the softphone)    │
-                        └───────┬──────────────────────────────────────┬──────────────────────────┘
-               HTTPS + WSS      │ (REST + live events)                  │ SIP over WSS + SRTP audio
-                                ▼                                       ▼
-  ┌──────────────── Call service (callsvc, Go) ────────────────┐   ┌──────── Yeastar P-Series PBX ────────┐
-  │ API gateway  ─ auth via Hub session + rights              │   │ Extensions, queues, IVR, ring groups │
-  │ PBX connector ─ Open API client + event stream consumer   │◄──┤ Recording, voicemail, CDR            │
-  │ Call state store (Postgres + Redis)                       │──►│ Open API (REST + WebSocket events)   │
-  │ Caller ID resolver ─ LMS adapter + cache                  │   └───────┬──────────────────────────────┘
-  │ Recording archiver ─ encrypted object storage             │           │ SIP trunks (G.711)
-  │ Campaign dialer                                           │           ▼
-  │ Messaging adapter ─ SMS / WhatsApp providers              │   ┌──────── Carriers ────────┐
-  │ Reports aggregator, Audit log                             │   │ Safaricom / Airtel / SIP │──► Customers' phones
-  └───────┬───────────────────────────┬───────────────────────┘   └──────────────────────────┘
-          │ HTTPS (read-only)          │ HTTPS
-          ▼                            ▼
-  ┌──── Loan Management System ───┐   ┌── SMS / WhatsApp providers ──┐
-  │ Customers, phones, accounts   │   │ e.g. Africa's Talking, Meta  │
-  └───────────────────────────────┘   └──────────────────────────────┘
+ ┌───────────── Hub frontend (browser + phone app) ─────────────┐        ┌──── Company systems ────┐
+ │ Calls management screens        Softphone (SIP over WSS)     │        │ CRM, loan system, ERP,  │
+ └──────┬──────────────────────────────────────┬────────────────┘        │ helpdesk, records, ...  │
+        │ HTTPS + WSS (API, live events)       │ SIP/WSS + SRTP          └──▲──────────────────┬───┘
+        ▼                                      ▼                            │ connectors        │ public API
+ ┌──────────── callsvc (Go) ─────────────┐   ┌──────── Call engine ────────────────┐ (lookup,   │ + webhooks
+ │ API gateway (Hub token + permissions) │   │ Kamailio: SIP edge, registrations,  │  actions)  │
+ │ Directory: extensions, devices, DIDs  │◄──┤   load balancing, push wake-up,     │            │
+ │ Routing: hours, IVR, queues, groups   │   │   fraud and flood guard             │            │
+ │ Call control (ARI) + live call state  │──►│ rtpengine: SRTP relay, NAT, codecs  │            │
+ │ Contacts + connectors (12)            │◄──┼────────────────────────────────────────────────────┘
+ │ Recordings, campaigns, reports, audit │   │ Asterisk pool: IVR, queues, mixing, │
+ └───┬────────┬─────────┬────────────┬───┘   │   recording, voicemail, transfer    │
+     │        │         │            │       └───────────────┬─────────────────────┘
+ Postgres   Redis    NATS JetStream  S3 (encrypted           │ SIP trunks (TLS + SRTP where offered)
+ (config,   (live    (events)        recordings) ─► ClickHouse (reports)    ▼
+  calls)    state)                                       Carriers ─► everyone's phones
+
+ Hub backend (existing): sign-in, people, roles and permissions, the "Calls management" widget switch.
 ```
 
 ## 2.2 Who does what
 
 | Component | Responsibility | Never does |
 |---|---|---|
-| **Hub frontend** | Screens, the softphone in the browser (via Yeastar's WebRTC SDK), showing live state pushed by the call service. | Talk to the LMS or the PBX Open API directly; hold PBX credentials. |
-| **Hub backend** (existing Go app) | Sign-in, sessions, roles and rights, widget switches ("Calls management" on/off and who can see it). | Call logic. It only answers "who is this user and what may they do". |
-| **Call service** (`callsvc`, new) | Everything about calls: control, state, caller lookup, recordings, campaigns, messaging, reports, audit. Owns its own database. | Store LMS customer data permanently (it caches briefly). |
-| **Yeastar PBX** | The phone system itself: registrations, routing, IVR, queues, mixing audio, recording, CDR, trunks. | Know who our customers are (the call service tells Hub). |
-| **LMS** | Source of truth for customers, phone numbers, accounts, balances, KYC status. | Get written to by the call service (read-only integration). |
+| **Hub frontend** (web and app) | Screens; the softphone; shows live state pushed by `callsvc`. | Talk to company systems or the call engine's control API; hold carrier or connector secrets. |
+| **Hub backend** (existing Go app) | Sign-in, sessions, people, roles and permissions, organisation settings, widget switches. Issues the short-lived token `callsvc` trusts. | Call logic. It only answers "who is this, which organisation, and what may they do". |
+| **callsvc** (new, Go) | The brain of every call: directory, routing decisions, call control, live state, contact lookup through connectors, recordings, campaigns, reports, audit, public API and webhooks. Owns its own databases. | Carry audio. Store company records permanently (it caches briefly and keeps a snapshot per call). |
+| **Kamailio** (SIP edge) | Every SIP message in and out: device registrations, authentication, spreading calls across Asterisk nodes, push wake-up of phones, rate limits and attack blocking. Stateless; scales sideways. | Join call legs, play audio, decide business routing (it asks `callsvc` or follows its tables). |
+| **rtpengine** (audio relay) | Relays encrypted audio, solves NAT, converts WebRTC audio to what carriers expect, and transcodes when needed. | Signalling or decisions. |
+| **Asterisk pool** | Joins call legs; plays menus and hold music; queues; conferences; recording; voicemail. Every decision comes from `callsvc` through ARI. Nodes are interchangeable. | Hold routing rules or business data of its own; be reachable from the internet. |
+| **Company systems** | Source of truth for contacts and their records. Receive outcomes, notes and events back if the company wants them. | Get written to without the organisation's explicit connector setup. |
 | **Carriers** | Deliver calls to and from real phone numbers. | — |
 
 ## 2.3 Why a separate microservice
 
-- **Different load and failure profile.** Call events are continuous and bursty (thousands per hour); Hub's API is request/response. A slow call component must never slow Hub's sign-in, and vice versa.
-- **Different secrets.** PBX API credentials and LMS credentials live only in the call service.
-- **Different compliance scope.** Recordings and customer financial data have stricter retention and audit rules than the rest of Hub.
-- **Replaceable PBX.** All Yeastar-specific code is in one adapter (the PBX connector). If we ever move to another PBX (e.g. Asterisk/FreePBX), only that adapter changes.
+- **Different load and failure profile.** Call events are continuous and bursty; Hub's API is request/response. A slow call component must never slow Hub's sign-in, and the reverse.
+- **Different secrets.** Carrier credentials, connector credentials and recording keys live only in `callsvc`.
+- **Different compliance scope.** Recordings and companies' customer data have stricter retention and audit rules than the rest of Hub.
+- **Scales on its own.** `callsvc` replicas, Kamailio nodes, rtpengine nodes and Asterisk nodes are each added independently as volume grows (10).
+- **Replaceable parts.** The call engine sits behind one Go adapter (`engine`), and each company system behind its own connector, so either can change without touching the rest.
 
-The service is written in **Go**, like the Hub backend, uses **PostgreSQL** (its own database, not Hub's) and **Redis** (live state, caching, rate limits), and is deployed as its own container.
+`callsvc` is written in **Go** (the same version as the Hub backend), uses **PostgreSQL** for configuration and call records, **Redis** for live state, caches and rate limits, **NATS JetStream** for the event stream, **ClickHouse** for reports, and **S3-compatible storage** for recordings. Every dependency is pinned to its newest stable release at build time, and deprecated or unmaintained libraries are not used. See 10 §10.8 for the dependency policy.
 
-## 2.4 How Hub and the call service trust each other
+## 2.4 Inside callsvc
 
-1. The agent is signed in to Hub as usual.
-2. When the Calls management page opens, Hub's frontend asks Hub's backend for a **short-lived call-service token** (a signed JWT, 5 minutes, refreshed in the background). It contains: person ID, organization ID, and the person's calls-management rights (e.g. `calls.use`, `calls.supervise`, `calls.recordings.play`, `calls.campaigns.manage`).
-3. The frontend sends that token to the call service on every request and when opening the live event WebSocket.
-4. The call service verifies the signature with Hub's public key and **re-checks the right needed for each action**. A missing right is a `403`, logged.
-5. The person-to-extension mapping (person 7c1… is extension 1003) is stored in the call service and managed by admins.
+One Go module, one package per area, each with its own tables, so it stays maintainable as it grows:
 
-This means the access rule "only the people the organization chose" is enforced on the server, not only by hiding the page.
+| Package | Owns |
+|---|---|
+| `directory` | Organisations' SIP domains, extensions, devices, DIDs, caller IDs, trunks |
+| `routing` | Business hours, holidays, IVR menus, ring groups, queues, inbound routes, outbound rules |
+| `engine` | The only code that talks to Asterisk (ARI) and Kamailio (its control interface and tables). Turns their events into ours. |
+| `calls` | Live call state, call records, legs, notes, outcomes |
+| `contacts` | Contact lookup, the caller card, unknown callers |
+| `connectors` | Each company system: lookups, actions, write-backs (12) |
+| `recordings` | Archiving, encryption, playback, retention |
+| `campaigns` | Lists, dialling, call-backs, do-not-call |
+| `reports` | Live wallboard figures, and history from ClickHouse |
+| `publicapi` | API keys, the public REST API, outgoing webhooks (12) |
+| `audit` | The tamper-evident log |
+| `push` | Waking phones for incoming calls (VoIP push) |
 
-## 2.5 Live data flow (events)
+## 2.5 How Hub and callsvc trust each other
+
+1. The person signs in to Hub as usual.
+2. When the Calls management page opens, the frontend asks Hub's backend for a **short-lived call-service token**: a signed JWT, 5 minutes, refreshed in the background. It carries the person ID, organisation ID and the person's calls permissions (e.g. `calls.use`, `calls.supervise`, `calls.recordings.play`, `calls.campaigns.manage`). It carries no personal details.
+3. The frontend sends that token to `callsvc` on every request and when opening the live-event WebSocket.
+4. `callsvc` verifies the signature with Hub's **public** key (Ed25519; Hub keeps the private key) and **re-checks the permission needed for each action**. A missing permission is a `403`, and it is logged.
+5. Which extension belongs to which person is stored in `callsvc` and managed by the organisation's admins from Hub.
+
+Company systems use a different way in: API keys with scopes, described in 12 §12.5.
+
+## 2.6 Live data flow (events)
 
 ```
-PBX event (call ringing on ext 1003, caller +254712345678)
-   → PBX connector receives it on the Open API event WebSocket
-   → normalises it into our own event: call.ringing {call_id, ext 1003, from +254712345678, queue "Collections"}
-   → Caller ID resolver: Redis cache? else LMS lookup (≤ 300 ms budget)
-   → writes call state (Redis) + call row (Postgres)
-   → publishes to the agent's live channel and to supervisors' wallboard channel
-   → Hub shows the ringing card with "Grace Wanjiku · LN-20431 · In arrears (12 days)"
+Asterisk: channel ringing on extension 1003, caller +254712345678
+   → engine adapter receives the ARI event and turns it into ours:
+     call.ringing {call_id, org, ext 1003, from +254712345678, queue "Customer care"}
+   → event published on NATS (subject calls.<org>.<call_id>)
+   → contacts: Redis cache, else the organisation's connectors in order (≤ 300 ms budget)
+   → live state in Redis, call row in Postgres
+   → pushed to the person's live channel and to supervisors' wallboard channel
+   → Hub shows the ringing card: "Grace Wanjiku · Gold customer · 2 open tickets"
+   → webhook call.ringing sent to company systems that subscribed (12)
 ```
 
-Every PBX event is stored raw (for replay and debugging) and as a normalised event, keyed by the PBX's call/channel IDs so duplicates and out-of-order delivery are harmless (idempotent processing).
+Every engine event is stored raw for 30 days (for replay and debugging) and processed **idempotently**, keyed by the engine's call and channel IDs, so duplicates and out-of-order delivery are harmless.
 
-## 2.6 Request flow (actions)
+## 2.7 Request flow (actions)
 
 ```
-Agent clicks "Transfer to 1004 (attended)" in Hub
-   → POST /v1/calls/{id}/transfer {to: "1004", mode: "attended"} with call-service token
-   → service checks right calls.use, checks the call belongs to this agent
-   → PBX connector calls the Yeastar API (or the browser SDK does it locally, see 03)
-   → PBX emits events (consult leg ringing, answered, transfer complete)
-   → service updates state, writes audit entry "1001 transferred call X to 1004"
-   → Hub panels update from the live channel
+Agent clicks "Transfer to 1004 (attended)"
+   → POST /v1/calls/{id}/transfer {to: "1004", mode: "attended"} with the call-service token
+   → callsvc checks calls.use and that the call is this agent's
+   → engine adapter commands Asterisk through ARI
+   → Asterisk emits events (consult leg ringing, answered, transfer complete)
+   → callsvc updates state, writes the audit entry "1001 transferred call X to 1004"
+   → every open screen updates from the live channel
 ```
 
-Rule: **the browser never trusts its own view as the truth**. It sends commands and redraws from the events the service pushes, so every open screen (agent, supervisor, wallboard) agrees.
+Rule: **a screen never trusts its own view as the truth.** It sends commands and redraws from the events `callsvc` pushes, so the agent, the supervisor and the wallboard always agree.
 
-## 2.7 Where things are stored
+## 2.8 Where things are stored
 
 | Data | Store | Kept |
 |---|---|---|
 | Live call state (ringing, talking, on hold, who, since when) | Redis | Until the call ends + 1 hour |
-| Calls (one row per call, joined from PBX CDR + our events) | Postgres `calls` | 7 years (financial records; confirm with legal) |
-| Notes, outcomes (dispositions) | Postgres `call_notes`, `calls.disposition` | With the call |
-| Recordings | Encrypted object storage (S3-compatible), metadata in Postgres | Per retention setting (default 1 year, legal holds longer) |
-| Customer name/account at time of call | Snapshot on the call row (name, account no.) | With the call. Not the full LMS record. |
-| LMS lookup cache | Redis | 10 minutes |
-| Audit log | Postgres `audit_events`, append-only, hash-chained | 7 years |
-| Campaigns, DNC list, routing settings | Postgres | Until deleted |
-| Messages (SMS/WhatsApp) | Postgres `messages` | 7 years |
+| Configuration (extensions, devices, routing, connectors) | Postgres | Until deleted |
+| Calls (one row per call, legs, notes, outcomes) | Postgres, partitioned by month | Organisation's retention setting (09) |
+| Call history for reports | ClickHouse (copied from the event stream) | Same as calls |
+| Events | NATS JetStream (stream), raw copy in Postgres | 7 days in the stream, 30 days raw |
+| Recordings, voicemails | S3-compatible storage, encrypted per file; metadata in Postgres | Organisation's retention setting |
+| Contact snapshot at the time of the call | On the call row (name, reference, source) | With the call. Never the full record. |
+| Contact lookup cache | Redis | Set per connector, default 10 minutes |
+| Audit log | Postgres, append-only, hash-chained | 7 years by default |
+
+## 2.9 Every table is per organisation
+
+Every table carries `org_id`, protected by Postgres row-level security (the same pattern as Hub). Every NATS subject and Redis key starts with the organisation, and every SIP request is checked against the organisation's own SIP domain. One organisation can never see, route to, or bill against another.

@@ -1,93 +1,104 @@
-# 6. Caller identification with the loan system (LMS)
+# 6. Caller identification from the company's own systems
 
-How a ringing number becomes "Grace Wanjiku · LN-20431", and what we do when the number is not in the LMS.
+How a ringing number becomes "Grace Wanjiku · Gold customer · 2 open tickets", whichever systems the company uses, and what happens when nobody matches. How connectors are set up is in 12.
 
 ## 6.1 The principle
 
-**A phone number identifies a phone, not a person.** Numbers get recycled by carriers, shared in families, lent, ported, or spoofed. So the system does two separate things:
+**A phone number identifies a phone, not a person.** Numbers get recycled by carriers, shared in families, lent, ported or spoofed. So the system does two separate things:
 
 1. **Identify (suggest):** from the number, suggest who is probably calling. Fast and automatic.
-2. **Verify (confirm):** before discussing any account detail, the agent confirms the caller's identity with questions. Only a verified call unlocks sensitive details.
+2. **Verify (confirm):** before discussing anything sensitive, the agent confirms the caller's identity with questions. Only a verified call unlocks sensitive details. Whether verification is needed, and what is sensitive, is set per organisation and profile: a bank needs it, and a pizza delivery line does not.
 
 ## 6.2 The lookup, step by step
 
 ```
-Number from PBX event: "0712 345 678" / "254712345678" / "+254712345678"
+Number from the call: "0712 345 678" / "254712345678" / "+254712345678"
  │
- ▼ 1. Normalise to E.164 → +254712345678   (reject garbage, mark "Withheld" if empty/anonymous)
- ▼ 2. Redis cache  key lms:phone:+254712345678  (TTL 10 min, holds matches or "none")
+ ▼ 1. Normalise to E.164 → +254712345678  (empty or anonymous → "Withheld"; garbage rejected)
+ ▼ 2. Redis cache  key contacts:<org>:+254712345678  (TTL per connector, default 10 min; holds matches or "none")
  │       hit → done
- ▼ 3. LMS API  GET /customers?phone=+254712345678   (timeout 300 ms, 1 retry only in the background)
- │       returns 0, 1 or many customers
- ▼ 4. If 0 matches → secondary sources (6.4)
- ▼ 5. Build the caller card (only fields allowed for this agent's role) → push to Hub
- ▼ 6. Snapshot on the call row: customer_id(s), name, account number, match source
+ ▼ 3. The organisation's connectors, in the order the admin set, asked in parallel
+ │       (each with its own timeout; the whole lookup waits at most 300 ms)
+ │       e.g. CRM: GET /contacts?phone=…   loan system: GET /customers?phone=…   helpdesk: search by phone
+ ▼ 4. Merge: the same person from two systems becomes one card with two sources
+ ▼ 5. If nothing matched → Hub sources (6.4)
+ ▼ 6. Build the caller card from the fields this agent may see → push to the ringing screen
+ ▼ 7. Snapshot on the call row: contact reference(s), display name, source, match quality
 ```
 
-### What we need from the LMS API
+The card is fetched in two stages: a small **match** (reference, name, tags, flags) for the ringing card, then the **summary** when the card opens. That keeps the ringing path fast and keeps large records out of the cache.
 
-The LMS team must provide (or we agree on) a read-only API with:
+## 6.3 What a connector returns
 
-| Endpoint | Purpose | Response fields we need |
+Every connector, whatever the system behind it, is mapped to the same shape, so the screens never depend on one system:
+
+| Field | Meaning | Example |
 |---|---|---|
-| `GET /customers?phone={e164}` | Who uses this number (primary, alternate, next-of-kin numbers flagged separately) | `customer_id`, `full_name`, `phone_type` (primary/alternate/next_of_kin/employer), `status` (active/closed/blacklisted), `do_not_contact`, `fraud_flag`, `kyc_status` |
-| `GET /customers/{id}/summary` | The card shown to the agent | accounts: `account_no`, `product`, `balance`, `arrears_days`, `next_due_date`, `next_due_amount`, last payment date and amount, assigned collector/branch |
-| `GET /customers/{id}/verification` | Data for identity questions (never shown in full) | date of birth, ID number (agent sees only last 3 digits to compare), registered branch, last payment amount |
-| `POST /customers/{id}/interactions` | Write the call outcome back (promise to pay, notes) | — |
-| `GET /customers/search?q=` | Agent searches by name, ID number, account number | list of matches |
+| `ref` | The record's ID in that system (used for links, actions and write-back) | `LN-20431`, `CRM-00912`, `PAT-7781` |
+| `name` | Display name | Grace Wanjiku |
+| `kind` | Customer, patient, supplier, staff, lead, … | customer |
+| `phone_type` | How this number relates to them | primary, alternate, next of kin, employer |
+| `tags` | Short labels shown on the card | VIP, In arrears (12 days), Pending documents |
+| `flags` | Machine flags the service acts on | `do_not_contact`, `watch`, `vulnerable`, `priority` |
+| `summary` | Field list for the open card, in the connector's order (label, value, sensitivity) | Balance KES 48,250 (sensitive), Next appointment 4 Dec |
+| `links` | Deep links into the company system | "Open in CRM" |
+| `verification` | Questions available for identity checks (never shown in full) | date of birth, last 3 digits of ID |
 
-Requirements on that API: HTTPS with mutual TLS or an API key restricted to the call service's IPs; p95 latency under 200 ms for phone lookup (an index on normalised phone numbers in the LMS database); numbers stored in the LMS normalised to E.164 (the LMS team may need a one-off clean-up: our analysis job lists unparseable numbers).
+`sensitivity` is `normal`, `sensitive` (shown only after verification) or `restricted` (shown only with an extra permission). The organisation's admin decides each field's level when mapping the connector.
 
-### Why a cache, and why only 10 minutes
-Repeat callers and campaign calls hit the same numbers; caching avoids loading the LMS. Ten minutes keeps data fresh enough (a payment made by M-Pesa reflects within minutes) and limits how long personal data sits outside the LMS. The cache holds only the lookup result (IDs + name + flags), not balances; the summary is fetched when the card opens.
+## 6.4 Nobody matched: identifying everyone else
 
-## 6.3 One number, several customers
-
-When a number matches more than one customer (shared family phone, a guarantor's number, a recycled number), the card shows:
-
-> **This number is used by 2 customers.** Grace Wanjiku (primary number) · Peter Wanjiku (next of kin). Verify who is calling.
-
-No account details show until the agent picks one and verification passes. Matches are ordered: primary number first, then alternate, then next-of-kin/employer.
-
-## 6.4 Not found in the LMS: identifying everyone else
-
-A caller missing from the LMS is not necessarily a stranger. The resolver checks, in order:
+A caller missing from the company's systems is not necessarily a stranger. `callsvc` then checks, in order:
 
 | # | Source | What it finds | Card shows |
 |---|---|---|---|
-| 1 | **Hub staff directory** | A colleague calling from their own mobile | "Staff: Kevin Odenda (Collections)" |
-| 2 | **Our own call history** | The number has called or been called before, with a name the agent saved | "Called before (3 times) · saved as 'Mary – loan applicant'" |
-| 3 | **Unidentified-callers register** (ours) | Numbers agents have captured details for but who are not LMS customers yet | "Prospect: Mary Atieno, asked about personal loans" |
-| 4 | **LMS loan applications / leads** (if the LMS exposes them) | People who applied but are not customers | "Applicant · application APP-8812 (pending)" |
-| 5 | **Partner lists** (agents, merchants, guarantors) if available | Business contacts | "Merchant: Kamau Hardware" |
-| — | Nothing matched | — | "Unknown caller · first call from this number" |
+| 1 | **Hub people directory** | A colleague calling from their own mobile | "Staff: Kevin Ondede (Support)" |
+| 2 | **Our own call history** | The number called or was called before, with a name an agent saved | "Called before (3 times) · saved as 'Mary – enquiry'" |
+| 3 | **Captured callers register** | Numbers agents saved details for, not yet in any company system | "Lead: Mary Atieno, asked about prices" |
+| — | Nothing | — | "Unknown caller · first call from this number" |
 
 ### Capturing an unknown caller
-During or after the call the agent fills a short form: name, reason for calling (new loan enquiry, wrong number, someone else's account, complaint, other), and optionally the LMS customer they turned out to be (found by search on ID or account number after verification).
+During or after the call, the agent fills a short form: name, reason for calling, and optionally the record they turned out to be (found by searching the connected system after verification).
 
-- If they turned out to be an existing customer calling from a **new number**, the agent cannot change the LMS phone directly. The call service files a **"number change request"** in the LMS (or a task for the back office), because phone changes are a classic fraud route (SIM swap, account takeover) and must follow the LMS's own verification process.
-- Otherwise the number is saved in the **unidentified-callers register** so the next call shows the captured name (source 3).
+- If the connector supports it, the agent can **create the record in the company system** from the form (a lead in the CRM, a ticket in the helpdesk). That is an action (12 §12.3).
+- If an existing contact is calling from a **new number**, the agent cannot change their number directly. Number changes are a classic fraud route (SIM swap, account takeover), so the agent files a "number change request" through the connector, or as a task for the back office, and the company's own process applies.
+- Otherwise the number goes into the captured callers register, so the next call shows the captured name.
 
-### Avoiding confusion (the goal you described)
-- The card always says **where the name came from** ("from LMS", "saved by an agent on 3 Nov", "staff directory"). A name typed by an agent is never shown as if it came from the LMS.
-- A name from history or the register is shown in grey with "unverified".
-- If the LMS and our register disagree for the same number, the LMS wins and the register entry is flagged for review.
+### Avoiding confusion
+- The card always says **where the name came from** ("from CRM", "saved by an agent on 3 Nov", "staff directory"). A name typed by an agent is never shown as if it came from a company system.
+- Names from history or the register are shown in grey, marked "unverified".
+- If a company system and our register disagree about a number, the company system wins and the register entry is flagged for review.
 
-## 6.5 Verification before sensitive details
+## 6.5 One number, several contacts
 
-Before showing balances, arrears or transaction history, the agent asks **two** questions from the verification set, chosen at random by the system (e.g. "your date of birth", "last 3 digits of your ID number", "amount of your last payment", "your registered branch"). The agent ticks pass/fail for each.
+When a number matches more than one record (a shared family phone, a guarantor, a company switchboard, a recycled number), the card shows:
 
-- Pass both → the card unlocks the full summary; the call row stores `verified = true`, which questions, and by whom.
-- Fail → details stay hidden; the agent can only give general information; three failed verifications on one account within 24 h create a fraud alert.
-- Inbound calls from the customer's registered primary number still need verification (spoofing is cheap). Outbound calls we made to the registered number need only one question, because we dialled the number ourselves.
+> **This number is used by 2 contacts.** Grace Wanjiku (primary number) · Peter Wanjiku (next of kin). Verify who is calling.
 
-## 6.6 What the agent sees, by role
+No sensitive details show until the agent picks one and, where required, verification passes. Primary numbers come first, then alternate numbers, then next of kin and employer.
 
-| Field | Agent (before verification) | Agent (verified) | Supervisor | Fraud team |
+## 6.6 Verification before sensitive details
+
+When the profile requires it, the agent asks a set number of questions (default 2), chosen at random from those the connector provides. The agent ticks pass or fail for each. The answers are compared on screen (for example, only the last 3 digits of an ID are shown) and never stored.
+
+- Pass → sensitive fields unlock. The call row stores `verified = true`, which questions were used, and by whom.
+- Fail → sensitive fields stay hidden. Three failed verifications on one record within 24 hours raise an alert.
+- Inbound calls still need verification even from the contact's primary number, because spoofing is cheap. Outbound calls to a registered number may need fewer questions (a setting), because we dialled it ourselves.
+- An IVR step can verify before the agent answers (an account number plus a PIN checked by the connector). The agent then sees "Verified by menu".
+
+## 6.7 Who sees what
+
+Fields are shown by their sensitivity and by the viewer's permissions:
+
+| Field sensitivity | Agent before verification | Agent after verification | Supervisor | People with `calls.contacts.restricted` |
 |---|---|---|---|---|
-| Name, account number(s), product | ✔ | ✔ | ✔ | ✔ |
-| Status (current / in arrears X days / closed) | ✔ | ✔ | ✔ | ✔ |
-| Balance, next due, last payment | — | ✔ | ✔ | ✔ |
-| Transaction history | — | ✔ (last 10) | ✔ | ✔ |
-| Full ID number, date of birth | — | — (compare only) | — | ✔ |
-| Fraud flags and notes | tag only | tag only | ✔ | ✔ |
+| normal | ✔ | ✔ | ✔ | ✔ |
+| sensitive | — | ✔ | ✔ | ✔ |
+| restricted | — | — | — | ✔ |
+| flags (watch, vulnerable) | tag only | tag only | ✔ | ✔ |
+
+## 6.8 Speed and load
+
+- One phone lookup per connector should answer in under 200 ms at the 95th percentile. The connected system needs an index on normalised phone numbers. Our test tool lists numbers in their data that cannot be parsed, so they can clean them up.
+- The cache absorbs repeat callers and campaign calls. Each connector's cache time is a setting: short where the data changes often (a balance after a mobile payment), longer where it does not.
+- A connector that keeps failing is switched off automatically for a minute (a circuit breaker), and the card shows "Details unavailable". Calls are never held up by a company system.

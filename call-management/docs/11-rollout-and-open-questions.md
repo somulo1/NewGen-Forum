@@ -4,54 +4,49 @@
 
 | Phase | Weeks (indicative) | Delivers | Done when |
 |---|---|---|---|
-| **0. Decisions and access** | 1–2 | Answers to 11.2; Yeastar licences (Open API, WebRTC SDK) confirmed in writing; LMS API agreed; DPIA started | Signed-off decisions list |
-| **1. Foundations** | 3–6 | Open API endpoints verified against Yeastar's guide (03 §3.4); call service skeleton; token manager; event stream; call state; Hub token exchange; agents↔extensions; softphone registration in Hub | An agent makes and receives a real call in Hub; events appear in the database |
-| **2. Inbound with identity** | 7–10 | Caller lookup (LMS + secondary sources); ringing card; verification; recording archive; history; notes and outcomes; voicemail | A test customer calls, is identified, verified, recorded, and the record is complete |
-| **3. Outbound and centre tools** | 11–15 | Outbound checks (DNC, hours, frequency); call-backs; campaigns (preview, then progressive); wallboard and alerts; supervision; SMS | Collections team runs a pilot campaign |
-| **4. Messaging, routing, reports** | 16–20 | WhatsApp; routing edits from Hub (where the API allows); reports and exports; transcription | Full team live |
-| **5. Hardening** | ongoing | Load test at 2× peak, failover drills, audit chain checks, security review/penetration test | Go-live sign-off |
+| **0. Decisions and access** | 1–2 | Answers to 11.2; servers and region chosen; first carrier trunk and test numbers; licensing route confirmed | Signed-off decisions list |
+| **1. Engine and extensions** | 3–8 | Kamailio + rtpengine + Asterisk on dedicated servers (Docker Compose in development, the production layout in staging); `callsvc` skeleton with Hub token exchange; organisations' SIP domains; extensions and devices with per-device credentials; DIDs and simple inbound routes; outbound checks and fraud caps; call records; live events; the browser softphone in Hub | A person makes and receives a real phone call in Hub, on the browser, and it is recorded in the call history |
+| **2. Phone app ringing** | 6–10 (overlaps) | Native call module in the Hub app (CallKit / ConnectionService), VoIP push, push wake-up at the edge (03 §3.6), and a new app build | The phone rings with the app closed and the screen locked, within 3 seconds |
+| **3. Call centre** | 9–14 | Queues in `callsvc`, menus, hours and holidays, ring groups, transfer, park, conference, recording archive, voicemail, wrap-up and outcomes, supervision, wallboard | A pilot team runs a real queue for two weeks |
+| **4. Integrations** | 12–18 | Connectors (generic REST, Hub Contact protocol, Hub people and tickets), caller card and verification, actions, routing decisions, public API, webhooks, the first profiles, and the first ready-made connector picked by customer demand | A pilot organisation's own system identifies callers and receives outcomes |
+| **5. Outbound at scale** | 16–22 | Call-backs, campaigns (preview, then progressive), campaigns through the API, do-not-call, contact limits, reports in ClickHouse | A pilot campaign runs end to end from the company's own system |
+| **6. Moving Yeastar customers** | 20+ | Side-by-side trunk with Yeastar, configuration importer, number porting process, desk phone provisioning (03 §3.7, §3.9) | First customer moved off Yeastar |
+| **7. Hardening and scale** | ongoing | Load tests at 2× target peak, failure drills, a second region, audit chain checks, penetration test, data protection reviews | Go-live sign-off; then repeated each quarter |
+| **Later** | — | SMS and WhatsApp, automated reminder calls (IVR campaigns), transcription and call summaries, quality scoring, workforce forecasting | — |
 
-Pilot with one team (e.g. 5 collections agents) for two weeks before everyone.
+Every phase pilots with one team for two weeks before everyone gets it.
 
-## 11.2 Decisions needed (including things not asked about yet)
+## 11.2 Decisions needed
 
-**Telephony**
-1. Yeastar edition: on-premises appliance/software vs Yeastar Cloud? (Affects data location, latency, maintenance.)
-2. Which carriers and how many trunk channels? A second carrier for failover?
-3. Which public numbers (DIDs) for which teams, and which caller IDs agents may use?
-4. Does our Yeastar plan include the Open API and the WebRTC (Linkus) SDK? Written licence for `ys-webrtc-sdk-core` in a commercial web app?
-5. Headsets: which model (USB, noise-cancelling) for agents? Audio quality depends heavily on it.
-6. Will agents work from home? (Needs TURN, VPN policy, bandwidth checks.)
+**Platform**
+1. Hosting for the engine and `callsvc`: which data centre or cloud in Nairobi, and which second region?
+2. Licensing route in Kenya: our own Communications Authority licence, or carrying calls through a licensed partner at first?
+3. Carriers: which ones, how many channels, and a second carrier for failover from day one?
+4. Ready-made connectors: which systems do the first customers use (CRM, loan platform, helpdesk)? That decides the first ready-made connector.
 
-**Customer data (LMS)**
-7. Who builds the LMS read API in 06 §6.2, and its timeline?
-8. Are LMS phone numbers clean and in E.164? (A data clean-up may be needed first.)
-9. Can the LMS accept interaction write-backs (promise to pay, notes)?
-10. Are loan applicants/leads available for identifying non-customers?
+**Per organisation (asked during onboarding, with profile defaults)**
+5. Which profile or profiles, and which queues and teams?
+6. Recording on or off, retention period, and what happens when a caller refuses recording?
+7. Verification questions, and whether inbound calls need them.
+8. Calling hours, contact limits and do-not-call sources.
+9. Which public numbers for which teams, and which caller IDs people may use?
+10. Who may listen to recordings and supervise calls?
+11. Languages for menus and greetings (e.g. English and Swahili), and professional voice recordings.
+12. Data region, DPIA owner and data protection officer sign-off.
 
-**Compliance and policy**
-11. Recording retention period (1 year? 7 years for loan disputes?).
-12. What happens if a customer refuses recording?
-13. Collection contact limits: calls per day/week per customer, allowed hours, no-call days.
-14. Verification questions: which ones, and how many for inbound vs outbound?
-15. Who may listen to recordings and supervise calls?
-16. DPIA owner and data protection officer sign-off.
+**Product**
+13. Pricing model: per extension, per minute, per organisation, or a mix? This shapes metering in `callsvc`.
+14. Desk phones in phase 6 or earlier, and which brands first?
+15. Will organisations bring their own carrier trunks ("bring your own carrier"), or use only ours?
 
-**Operations**
-17. Opening hours, holidays, and after-hours handling (voicemail, mobile on-call, fraud line 24/7?).
-18. Queues and teams (Customer care, Collections, Onboarding, Fraud?) and their service level targets.
-19. Outcome (disposition) list per queue.
-20. Professional voice recording for the greeting, IVR and on-hold messages (English and Swahili?). **Languages** for IVR: should callers choose English or Swahili first?
-21. Who handles call-backs and queue voicemails, and within what time?
+## 11.3 Ideas worth planning for
 
-**Things you may have forgotten**
-- **Swahili** IVR and greetings for many customers.
-- **USSD/M-Pesa flows**: should the agent be able to send an M-Pesa STK push (payment prompt) to the customer during a call, so a "promise to pay" becomes a payment immediately? (Needs the M-Pesa Daraja API; high value for collections.)
-- **Customer satisfaction survey** after the call (press 1–5, or an SMS survey).
-- **Speech analytics** (keywords like "complaint", "fraud", "lawyer") on transcripts to flag calls for review.
-- **Quality scoring**: supervisors score sample calls against a checklist; agents see their scores.
-- **Workforce planning**: forecasting how many agents are needed per hour from call history.
-- **Emergency/vulnerable customers**: a way to flag customers in hardship or bereavement so collections stop.
-- **Complaints register** linked to calls (regulators may ask for complaint statistics).
-- **Staff training mode**: new agents' calls auto-flagged for supervisor listening.
-- **Number reputation**: register our numbers with carriers so they are not flagged as spam ("Likely scam") on customers' phones.
+- **Payment during the call:** an action that sends a mobile-money prompt (e.g. an M-Pesa STK push) through the company's payment system, so a promise to pay becomes a payment at once.
+- **Satisfaction survey** after the call (press 1–5), sent back to the company as a webhook.
+- **Speech analytics:** keywords such as "complaint", "fraud" or "lawyer" on transcripts flag calls for review.
+- **Quality scoring:** supervisors score sample calls against a checklist; agents see their scores.
+- **Workforce planning:** forecasting how many agents are needed per hour from call history.
+- **Vulnerable contacts:** a flag from the connected system that stops collection or sales calls.
+- **Complaints register** linked to calls, for regulators' statistics.
+- **Training mode:** a new agent's calls are flagged for supervisor listening automatically.
+- **Number reputation:** registering numbers with carriers so they are not shown as spam.

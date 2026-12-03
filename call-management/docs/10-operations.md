@@ -1,67 +1,111 @@
-# 10. Operations: deploy, size, monitor, recover
+# 10. Operations: deploy, scale, monitor, recover
 
 ## 10.1 Where things run
 
+The call service and the call engine run on **their own servers**, separate from where Hub's web app and API are hosted. Calls need fixed public IP addresses, large UDP port ranges, kernel-level audio forwarding and low, steady latency. Those decide the hosting; no general app platform's limits apply here.
+
 | Component | Where | Notes |
 |---|---|---|
-| Yeastar PBX | **On-premises appliance/software edition in our office or data centre**, or **Yeastar Cloud edition** | On-prem keeps recordings in Kenya and lowers latency to local carriers; cloud removes hardware care. Decide in 11. |
-| Call service | Container, close to the PBX (same data centre/region) | Low latency to the PBX event stream matters more than closeness to Hub. Two replicas. |
-| Postgres, Redis | Managed or self-hosted next to the service | Separate from Hub's database. |
-| Object storage | S3-compatible, in-country if required | Recordings, voicemails. |
-| TURN server (coturn) | Public IP, next to the PBX | For agents behind strict networks. |
+| Kamailio (SIP edge) | Dedicated VMs or bare metal with fixed public IPs, ≥ 2 per region | DNS SRV and a floating or anycast IP, so devices and carriers always reach a live node |
+| rtpengine | Dedicated VMs or bare metal with public IPs, ≥ 2 per region | Kernel forwarding module; port range 20000–40000 open |
+| Asterisk pool | Private network, ≥ 2 per region | Never public; only Kamailio, rtpengine and callsvc reach them |
+| coturn (TURN) | Public IPs, next to rtpengine | For devices behind strict firewalls |
+| callsvc | Containers (Kubernetes or Nomad) on a private network, ≥ 3 replicas | Public only through the API load balancer (HTTPS/WSS) |
+| Postgres | High-availability cluster (primary + synchronous replica + async replica) | Separate from Hub's database |
+| Redis | Cluster or sentinel set, 3+ nodes | Live state, queues, caches, leases |
+| NATS JetStream | 3-node cluster per region | Event stream |
+| ClickHouse | 2+ replicas | Reports |
+| Object storage | S3-compatible, in the region the organisation needs | Recordings, voicemails |
 
-Hub's current hosting (Render) can run the call service container, but the PBX needs a reachable, stable network path; if the PBX is in our office, the service connects over a **site-to-site VPN** or a fixed public IP with an allow-list.
+**Region:** close to the callers and the carriers, so audio stays local. For East Africa that means a Nairobi data centre, with carrier cross-connects where possible. A second region adds failover and serves other markets. An organisation's recordings and records stay in the region it chooses.
 
-## 10.2 Sizing (example: 60 agents, 5,000 calls a day)
+Hub (wherever it is hosted) talks to `callsvc` only over HTTPS, and Hub's backend signs the tokens `callsvc` trusts (2 §2.5). Neither depends on the other being on the same platform.
 
-| Item | Estimate | How derived |
+## 10.2 Sizing
+
+**What "millions" means.** One million calls a day averages about 12 new calls per second, with peaks around 100 per second. At about 3 minutes per call, that is roughly 2,000 calls at once on average and about 10,000 at peak.
+
+| Part | Rough capacity per node | For 10,000 calls at once (peak of ~1M calls/day) |
 |---|---|---|
-| Peak concurrent calls | ~45 | 60 agents × 75% busy at peak |
-| Trunk channels | 60 (two trunks of 30 on different carriers) | Peak calls + waiting callers in queue + headroom |
-| Bandwidth at PBX | ~10 Mbps each way | 45 calls × ~100 kbps × 2 for headroom |
-| Transcoding (Opus↔G.711) | 45 sessions | Check PBX model's limit |
-| Recording storage | ~35 GB/month | 5,000 calls × 4 min avg × ~1 MB/min (MP3/compressed); ~130 MB/min as WAV, so store compressed |
-| Database growth | ~3 GB/month | calls + events + audit |
-| PBX model | One that supports ≥ 100 users and ≥ 60 concurrent calls with recording | Check Yeastar model capacity sheet |
+| Kamailio | Thousands of new calls per second; hundreds of thousands of registrations | 2–4 nodes (for redundancy more than load) |
+| rtpengine | ~5,000+ relayed calls without transcoding (kernel forwarding); far fewer when transcoding | 4–6 nodes |
+| Asterisk | ~500–1,000 calls with recording, depending on CPU and codecs | 12–20 nodes |
+| callsvc | Thousands of API requests and events per second per replica | 4–8 replicas |
+| Postgres | Writes ~15 events per call → ~200 writes/second at peak, easily handled with batching | 1 primary + replicas |
+| Trunks / carrier channels | — | ≥ peak outbound + inbound + waiting callers, spread over 2+ carriers |
+| Bandwidth | ~100 kbps per call per direction | ~1 Gbps each way at the media nodes for 10,000 calls |
+| Recording storage | ~1 MB per minute (Opus or MP3) | ~3 TB per month at 1M calls/day of 3 minutes |
 
-## 10.3 Monitoring
+Every figure above is checked with load tests before go-live (10.7), and capacity is added by adding nodes (3 §3.8). The same layout runs a 50-agent organisation on the smallest node counts, and grows without a redesign.
+
+**Codecs and transcoding.** WebRTC devices use Opus; most carriers use G.711. Transcoding is the most CPU-hungry work, so it is done once, on rtpengine or Asterisk, and the nodes doing it are sized for it. Desk phones and carriers that both speak G.711 are relayed without transcoding.
+
+## 10.3 Deployment
+
+- Everything is defined as code: container images, Ansible or Terraform for the media servers, Helm charts or Nomad jobs for `callsvc`.
+- **callsvc** ships as one Go binary in a minimal container (distroless), built reproducibly, signed, and scanned for vulnerabilities in CI.
+- **Rolling updates without dropping calls:**
+  - An Asterisk node is *drained*: Kamailio sends it no new calls, existing calls finish, then it is updated.
+  - Kamailio and rtpengine nodes are updated one at a time behind DNS SRV and the floating IP.
+  - `callsvc` replicas roll one by one; ARI connections move to another replica.
+- **Environments:**
+  - Development: the full engine on one machine with Docker Compose, plus a test carrier.
+  - Staging: the same topology as production at minimum size, a test trunk and test numbers.
+  - Production.
+  - No real contact data outside production. Staging calls go only to staff phones on an allow-list.
+
+## 10.4 Monitoring
+
+Metrics in Prometheus format, dashboards in Grafana, traces with OpenTelemetry. Logs are JSON with the call ID on every line, so one call can be traced from carrier to agent.
 
 | Signal | Alert when |
 |---|---|
-| PBX event socket connected | Disconnected > 30 s |
-| Event lag (PBX time → processed) | > 2 s for 1 min |
-| LMS lookup p95 latency / error rate | > 500 ms / > 5% |
-| Registered agents vs scheduled | Sudden drop (network issue) |
-| Trunk channels in use | > 80% |
-| Calls failing (SIP 5xx from carrier) | > 5% in 10 min |
-| Recording archive backlog | > 50 files or oldest > 1 h |
-| Audit chain verification | Any break |
-| Disk on PBX | > 70% |
+| Registered devices vs expected | Sudden drop (a network or edge problem) |
+| New calls per second, failed calls (SIP 4xx/5xx from carriers) | Failure rate > 5% in 10 minutes, per carrier |
+| Post-dial delay (dial → ringing) | p95 > 3 s |
+| Audio quality (MOS from devices and rtpengine) | Average < 3.5 for a carrier, a region or an organisation |
+| Engine event lag (engine → callsvc processed) | > 1 s for 1 minute |
+| ARI connections | Any node without an owning replica for > 10 s |
+| Connector latency / errors, per organisation | p95 > 500 ms / errors > 5% |
+| Trunk and channel use | > 80% |
+| Toll-fraud signals | Spend or destination anomalies (09 §9.7) |
+| Recording archive backlog | > 1,000 files, or the oldest > 15 minutes |
+| Webhook backlog | Oldest undelivered > 15 minutes |
+| Audit chain check | Any break |
 
-Metrics via Prometheus, logs in JSON with the call ID on every line (so one call can be traced end to end), dashboards per queue and per carrier.
+## 10.5 What fails and what happens
 
-## 10.4 What fails and what happens
-
-| Failure | Effect on customers | Effect on agents | Recovery |
+| Failure | Effect on callers | Effect on agents | Recovery |
 |---|---|---|---|
-| Call service down | **None**: calls still route and ring | No caller names, no history updates; softphone still works if already registered | Restart; reconcile from PBX CDR |
-| LMS down | None | Number only, no customer card | Retry lookups; nothing lost |
-| PBX down | **Calls fail** | No calls | PBX high availability (Yeastar HA pair) or carrier failover to a backup number/mobile group |
-| One carrier down | Calls on that trunk fail | — | Outbound routes fail over to the second trunk; ask carrier to forward DIDs to the backup |
-| Office internet down (on-prem PBX) | Inbound fails | — | Carrier-side "failover destination" (forward DIDs to mobile numbers of on-call staff) |
-| Agent internet poor | Bad audio | Poor-line warning | Agent switches network; supervisor reassigns |
+| One Kamailio node | None noticeable; devices re-register to the other node | Possibly a few seconds of re-registration | Automatic, through DNS SRV and the floating IP |
+| One rtpengine node | Calls on it lose audio | Those agents redial | New calls go to other nodes; a call can be re-anchored on a healthy node if the call is still up |
+| One Asterisk node | Calls on it drop | Those agents redial; waiting callers on other nodes are unaffected | Kamailio skips the node; queues live in callsvc (3 §3.3) |
+| A callsvc replica | None | Live screens reconnect within seconds | Another replica takes its ARI connections and rebuilds state |
+| Postgres primary | None for calls in progress; new call rows buffered from the stream | Brief delay in history | Automatic failover to the synchronous replica |
+| Redis node | Brief; state rebuilt from ARI and Postgres | Brief | Automatic failover |
+| A carrier | Calls on its trunks fail | — | Outbound fails over to the next carrier; DIDs are set up to fail over at the carrier |
+| A connected system | None | No caller details from it | Circuit breaker; nothing lost |
+| A whole region | Calls in that region drop | Devices re-register in the second region | DNS fails over; numbers re-route at the carriers |
 
-## 10.5 Backups and disaster recovery
-- Postgres: continuous WAL archiving + nightly full backup, kept 35 days; restore tested monthly.
-- Recordings: object storage with versioning and a second-region copy.
-- PBX configuration: nightly automatic backup exported off the PBX.
-- Targets: service back within 1 hour (RTO), at most 5 minutes of data lost (RPO). Calls themselves keep working while the service is restored.
+## 10.6 Backups and disaster recovery
 
-## 10.6 Environments
-| Env | PBX | Customers |
-|---|---|---|
-| Development | Yeastar trial/test PBX (or the Hub simulation) | Fake LMS with test data |
-| Staging | Test PBX with one test trunk and test DIDs | LMS staging copy, masked |
-| Production | Production PBX | Real LMS |
+- Postgres: continuous WAL archiving plus nightly full backups, kept 35 days. A restore is tested monthly.
+- Recordings: object storage with versioning and a copy in a second region (where the organisation's data rules allow).
+- Engine configuration: generated from code and `callsvc`'s database, so it is rebuilt, not backed up.
+- Targets:
+  - Calls keep working through the failure of any single node.
+  - After a region failure: service back within 1 hour (RTO), at most 5 minutes of records lost (RPO).
 
-No real customer data in development. Test calls in staging go only to staff phones on an allow-list.
+## 10.7 Load and failure testing
+
+- **Load tests before go-live** and before each capacity change. A SIP traffic generator (SIPp) places and receives calls with audio, at 2× the expected peak.
+- **Failure drills every quarter.** Kill nodes, a carrier, Redis and Postgres primaries during load, and check the results in 10.5.
+- **Soak tests.** 24 hours at average load, to catch memory or file leaks.
+
+## 10.8 Dependency policy (current and maintained only)
+
+- Every dependency is pinned to its **newest stable release** when it is added. Engine components use their newest stable or LTS release.
+- Nothing deprecated, archived or unmaintained is used. Where no maintained library exists, the protocol is spoken directly with Go's standard library (as with ARI, which is HTTPS and WebSocket).
+- Automated dependency updates (Renovate or Dependabot) open pull requests weekly. They merge only after the full test suite and a staging load test pass.
+- `govulncheck` and container image scanning run on every build. A critical vulnerability is patched within 72 hours.
+- Engine components get security updates within a week, using the rolling update process in 10.3.
