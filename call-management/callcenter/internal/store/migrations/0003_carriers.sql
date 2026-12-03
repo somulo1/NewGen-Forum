@@ -56,14 +56,14 @@ $$;
 -- cannot be held hostage by an organisation that does not own it.
 create function cc.claim_number(p_org uuid, p_e164 text, p_trunk uuid, p_label text) returns uuid
 language plpgsql security definer set search_path = cc, pg_temp as $$
-declare id uuid;
+declare new_id uuid;
 begin
-  if not exists (select 1 from cc.trunks where id = p_trunk and org_id = p_org) then
+  if not exists (select 1 from cc.trunks t where t.id = p_trunk and t.org_id = p_org) then
     raise exception 'not your trunk' using errcode = '42501';
   end if;
   delete from cc.dids where e164 = p_e164 and verified_at is null and created_at < now() - interval '1 day';
-  insert into cc.dids (e164, org_id, trunk_id, label) values (p_e164, p_org, p_trunk, p_label) returning dids.id into id;
-  return id;
+  insert into cc.dids (e164, org_id, trunk_id, label) values (p_e164, p_org, p_trunk, p_label) returning dids.id into new_id;
+  return new_id;
 end $$;
 
 -- Addresses another organisation's trunk already accepts calls from (a carrier's addresses identify one trunk only).

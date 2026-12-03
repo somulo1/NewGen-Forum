@@ -85,6 +85,17 @@ func (f *fakeARI) Events(ctx context.Context, _ chan<- ari.Event) error {
 	return ctx.Err()
 }
 
+func (f *fakeARI) contains(want string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, l := range f.log {
+		if l == want {
+			return true
+		}
+	}
+	return false
+}
+
 func (f *fakeARI) has(t *testing.T, want string) {
 	t.Helper()
 	f.mu.Lock()

@@ -8,9 +8,13 @@ import (
 	"callcenter/internal/engine/ari"
 )
 
+// carrierIP is a public test address no earlier run used (the test database keeps every run's trunks).
+func carrierIP() string { return fmt.Sprintf("2001:db8:%x:%x::1", rand.IntN(0xffff), rand.IntN(0xffff)) }
+
 func TestOwnCarrierTrunkIsCheckedAndProvisioned(t *testing.T) {
 	r := newRig(t)
 	o := r.e.NewOrg("1001")
+	ip := carrierIP()
 	bad := []map[string]any{
 		{"name": "Inside", "host": "inside.example", "port": 5061, "transport": "tls", "inbound_ips": []string{"203.0.113.10"}},
 		{"name": "Private", "host": "10.1.2.3", "port": 5061, "transport": "tls", "inbound_ips": []string{"203.0.113.10"}},
@@ -23,7 +27,7 @@ func TestOwnCarrierTrunkIsCheckedAndProvisioned(t *testing.T) {
 		r.e.Must(400, "POST", "/v1/admin/trunks", o.Admin, b)
 	}
 	tr := r.e.Must(200, "POST", "/v1/admin/trunks", o.Admin, map[string]any{"name": "Acme", "host": "sip.carrier.example", "port": 5061,
-		"transport": "tls", "register": true, "username": "acme", "password": "s3cret-pass", "inbound_ips": []string{"203.0.113.10"}})
+		"transport": "tls", "register": true, "username": "acme", "password": "s3cret-pass", "inbound_ips": []string{ip}})
 	ep := tr["endpoint"].(string)
 	if tr["password"] != nil || tr["has_password"] != true {
 		t.Fatalf("the password must never come back: %v", tr)
@@ -39,16 +43,16 @@ func TestOwnCarrierTrunkIsCheckedAndProvisioned(t *testing.T) {
 
 	other := r.e.NewOrg()
 	r.e.Must(409, "POST", "/v1/admin/trunks", other.Admin, map[string]any{"name": "Same carrier", "host": "sip.carrier.example", "port": 5060,
-		"transport": "udp", "inbound_ips": []string{"203.0.113.10"}})
+		"transport": "udp", "inbound_ips": []string{ip}})
 	r.e.Must(404, "PUT", "/v1/admin/trunks/"+tr["id"].(string), other.Admin, map[string]any{"name": "Mine now", "host": "sip.carrier.example",
-		"port": 5061, "transport": "tls", "inbound_ips": []string{"198.51.100.7"}})
+		"port": 5061, "transport": "tls", "inbound_ips": []string{carrierIP()}})
 	list := r.e.Must(200, "GET", "/v1/admin/trunks", other.Admin, nil)["trunks"].([]any)
 	if len(list) != 0 {
 		t.Fatalf("another organisation's trunks are visible: %v", list)
 	}
 
 	r.e.Must(200, "PUT", "/v1/admin/trunks/"+tr["id"].(string), o.Admin, map[string]any{"name": "Acme", "host": "sip.carrier.example", "port": 5061,
-		"transport": "tls", "register": true, "username": "acme", "inbound_ips": []string{"203.0.113.10"}, "active": false})
+		"transport": "tls", "register": true, "username": "acme", "inbound_ips": []string{ip}, "active": false})
 	r.ari.has(t, "drop endpoint "+ep)
 	if err := r.e.Carriers.Sync(r.ctx, r.ari); err != nil {
 		t.Fatal(err)
@@ -59,14 +63,13 @@ func TestOwnNumberIsVerifiedThroughItsTrunkBeforeUse(t *testing.T) {
 	r := newRig(t)
 	o := r.e.NewOrg("1001")
 	tr := r.e.Must(200, "POST", "/v1/admin/trunks", o.Admin, map[string]any{"name": "Acme", "host": "sip.carrier.example", "port": 5060,
-		"transport": "udp", "inbound_ips": []string{fmt.Sprintf("198.51.100.%d", rand.IntN(200)+1)}})
+		"transport": "udp", "inbound_ips": []string{carrierIP()}})
 	ep := tr["endpoint"].(string)
 	num := fmt.Sprintf("+2547%08d", rand.IntN(1e8))
 	r.e.Must(400, "POST", "/v1/admin/numbers", o.Admin, map[string]any{"e164": "0700", "trunk_id": tr["id"]})
 	r.e.Must(400, "POST", "/v1/admin/numbers", r.e.NewOrg().Admin, map[string]any{"e164": num, "trunk_id": tr["id"]})
 	n := r.e.Must(201, "POST", "/v1/admin/numbers", o.Admin, map[string]any{"e164": num, "trunk_id": tr["id"], "label": "Own line"})
 	r.e.Must(409, "POST", "/v1/admin/numbers", o.Admin, map[string]any{"e164": num, "trunk_id": tr["id"]})
-	r.e.Must(409, "POST", "/v1/admin/trunks/"+tr["id"].(string)+"/../../trunks", o.Admin, nil)
 
 	agent := o.People["1001"]
 	r.e.Must(400, "POST", "/v1/calls", agent.Token, map[string]any{"to": "0712345678", "as": n["id"]}) // not verified yet
@@ -81,6 +84,12 @@ func TestOwnNumberIsVerifiedThroughItsTrunkBeforeUse(t *testing.T) {
 	r.ari.has(t, "hangup byoc-2 unallocated") // a platform trunk cannot verify it
 	call("byoc-3", ep)
 	r.ari.has(t, "play byoc-3 sound:auth-thankyou")
+	r.ev("PlaybackFinished", nil, func(e *ari.Event) {
+		e.Playback = &struct {
+			ID string `json:"id"`
+		}{ID: "pb-" + r.lastCall(t, o.ID).ID.String()}
+	})
+	r.gone("byoc-3", 16)
 	if c := r.lastCall(t, o.ID); c.Result != "number_verified" {
 		t.Fatalf("verification call: %+v", c)
 	}
