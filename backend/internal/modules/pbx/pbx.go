@@ -1,4 +1,4 @@
-// Package pbx issues the short-lived pass a person's device shows the call management service (call-management/callsvc).
+// Package pbx issues the short-lived pass a person's device shows the call management service (call-management/callcenter).
 // The pass is signed with Hub's Ed25519 key; the service holds only the public key, so it can check a pass but never make one.
 package pbx
 
@@ -24,7 +24,7 @@ const (
 	ttl    = 5 * time.Minute
 )
 
-// perms maps each Roles & permissions right to the permission callsvc enforces.
+// perms maps each Roles & permissions right to the permission callcenter enforces.
 var perms = map[string]string{
 	"Use phone":           "calls.use",
 	"Supervise calls":     "calls.supervise",
@@ -94,7 +94,7 @@ func (m *Module) token(w http.ResponseWriter, r *http.Request) error {
 	now := time.Now()
 	exp := now.Add(ttl)
 	tok, err := jwt.NewWithClaims(jwt.SigningMethodEdDSA, jwt.MapClaims{
-		"iss": "hub", "aud": "callsvc", "sub": p.Person.String(), "org": p.Org.String(), "perms": granted,
+		"iss": "hub", "aud": "callcenter", "sub": p.Person.String(), "org": p.Org.String(), "perms": granted,
 		"iat": now.Unix(), "exp": exp.Unix(), "jti": uuid.NewString(),
 	}).SignedString(m.key)
 	if err != nil {

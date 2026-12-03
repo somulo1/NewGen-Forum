@@ -48,7 +48,7 @@ Every connector, whatever the system behind it, is mapped to the same shape, so 
 
 ## 6.4 Nobody matched: identifying everyone else
 
-A caller missing from the company's systems is not necessarily a stranger. `callsvc` then checks, in order:
+A caller missing from the company's systems is not necessarily a stranger. `callcenter` then checks, in order:
 
 | # | Source | What it finds | Card shows |
 |---|---|---|---|

@@ -1,6 +1,6 @@
 # 8. Data model and API
 
-## 8.1 Main tables (PostgreSQL, callsvc's own database)
+## 8.1 Main tables (PostgreSQL, callcenter's own database)
 
 Every table has `org_id` and is protected by row-level security (2 §2.9). Only the main columns are shown.
 
@@ -98,7 +98,7 @@ The **public API** for company systems is a separate surface with API keys and s
 
 ## 8.3 Live events to Hub (WebSocket `/v1/live`)
 
-The frontend opens one WebSocket with the token. `callsvc` subscribes it to the channels the person may see: their own (`agent:{person}`), and for supervisors `queue:{id}` and `wallboard`.
+The frontend opens one WebSocket with the token. `callcenter` subscribes it to the channels the person may see: their own (`agent:{person}`), and for supervisors `queue:{id}` and `wallboard`.
 
 | Event | Payload (main fields) | Who receives it |
 |---|---|---|

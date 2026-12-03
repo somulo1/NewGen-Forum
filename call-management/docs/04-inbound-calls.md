@@ -11,7 +11,7 @@ Caller dials 0709 000 200
 [1] Carrier → SIP INVITE on our trunk to DID +254709000200 → Kamailio → an Asterisk node     (0 s)
  │      Kamailio: which organisation owns this DID? is the source a known carrier?
  ▼
-[2] callsvc: inbound route for that DID → are we open?
+[2] callcenter: inbound route for that DID → are we open?
  │      ├── closed / holiday → after-hours message → voicemail / on-call group / another number
  │      └── open ↓
  ▼
@@ -25,7 +25,7 @@ Caller dials 0709 000 200
  │      ├── waited longer than the maximum → queue voicemail or overflow queue
  │      └── agent free ↓
  ▼
-[5] callsvc picks an agent (strategy) → rings all of their devices
+[5] callcenter picks an agent (strategy) → rings all of their devices
  │      contact lookup through the organisation's connectors → ringing card          (target < 1 s)
  ▼
 [6] Agent answers on any device → talk, recorded from the first second (if the org records)
@@ -35,7 +35,7 @@ Caller dials 0709 000 200
 [8] Call record closed, recording archived, webhook call.ended sent, history in reports
 ```
 
-Routes do not have to end in a queue. An inbound route can go straight to an extension (a direct line), a ring group, a menu, voicemail, an outside number, or an **external decision**: `callsvc` asks the company's own system where to send this caller (12 §12.4). For example, "send customers in arrears to Collections, VIPs to their account manager, everyone else to the menu".
+Routes do not have to end in a queue. An inbound route can go straight to an extension (a direct line), a ring group, a menu, voicemail, an outside number, or an **external decision**: `callcenter` asks the company's own system where to send this caller (12 §12.4). For example, "send customers in arrears to Collections, VIPs to their account manager, everyone else to the menu".
 
 ## 4.2 Step by step
 
@@ -67,14 +67,14 @@ Routes do not have to end in a queue. An inbound route can go straight to an ext
 
 | Time | What happens |
 |---|---|
-| 0 ms | callsvc chooses agent 1003 and tells the Asterisk node to ring extension 1003 |
+| 0 ms | callcenter chooses agent 1003 and tells the Asterisk node to ring extension 1003 |
 | ~10 ms | Kamailio forks to every registered device of 1003 and pushes to the sleeping phone app (03 §3.6) |
 | ~20 ms | contacts checks the Redis cache for `+254712345678` |
 | ≤ 300 ms | On a cache miss, the organisation's connectors are asked in order (hard timeout 300 ms; on timeout we show the number and fill in the name when the lookup finishes) |
 | ~350 ms | The ringing card reaches the agent's open screens: name, the connected system's summary, the queue and the wait time |
 | same time | The device rings (browser tone, or the phone's own call screen) |
 
-If the agent does not answer within the ring time, `callsvc` moves on to the next agent and records "missed by 1003" (reported as a missed call per agent).
+If the agent does not answer within the ring time, `callcenter` moves on to the next agent and records "missed by 1003" (reported as a missed call per agent).
 
 **Who sees the ringing card:** only the agent being rung. It appears on any Hub page.
 
@@ -102,8 +102,8 @@ If the agent does not answer within the ring time, `callsvc` moves on to the nex
 | Agent has no device signed in | The extension is unreachable; the queue skips them; status shows "Offline". |
 | Agent declines | The call goes back to the queue at its original place; logged as declined by 1003. |
 | All agents busy for a long time | Wallboard alert; overflow to another queue if set; a supervisor can log extra agents in. |
-| An Asterisk node fails | Calls on that node drop (callers can redial at once); new calls go to the other nodes. Waiting callers on other nodes keep their places, because queues live in callsvc. |
-| A callsvc replica fails | Another replica takes over that node's ARI connection within seconds and rebuilds live state. Calls in progress keep their audio. |
+| An Asterisk node fails | Calls on that node drop (callers can redial at once); new calls go to the other nodes. Waiting callers on other nodes keep their places, because queues live in callcenter. |
+| A callcenter replica fails | Another replica takes over that node's ARI connection within seconds and rebuilds live state. Calls in progress keep their audio. |
 | A connected system is down or slow | The card shows the number and "Details unavailable from <system>". The agent can retry. The call is not affected. |
 | Same number calls 3 times in 10 minutes | Card badge "Called 3 times today"; optional priority boost. |
 | Number on the organisation's watch list | Card shows the organisation's tag (e.g. "Fraud review") and hides details until verification. |

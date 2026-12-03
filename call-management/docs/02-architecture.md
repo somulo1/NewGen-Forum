@@ -8,7 +8,7 @@
  └──────┬──────────────────────────────────────┬────────────────┘        │ helpdesk, records, ...  │
         │ HTTPS + WSS (API, live events)       │ SIP/WSS + SRTP          └──▲──────────────────┬───┘
         ▼                                      ▼                            │ connectors        │ public API
- ┌──────────── callsvc (Go) ─────────────┐   ┌──────── Call engine ────────────────┐ (lookup,   │ + webhooks
+ ┌──────────── callcenter (Go) ─────────────┐   ┌──────── Call engine ────────────────┐ (lookup,   │ + webhooks
  │ API gateway (Hub token + permissions) │   │ Kamailio: SIP edge, registrations,  │  actions)  │
  │ Directory: extensions, devices, DIDs  │◄──┤   load balancing, push wake-up,     │            │
  │ Routing: hours, IVR, queues, groups   │   │   fraud and flood guard             │            │
@@ -28,26 +28,26 @@
 
 | Component | Responsibility | Never does |
 |---|---|---|
-| **Hub frontend** (web and app) | Screens; the softphone; shows live state pushed by `callsvc`. | Talk to company systems or the call engine's control API; hold carrier or connector secrets. |
-| **Hub backend** (existing Go app) | Sign-in, sessions, people, roles and permissions, organisation settings, widget switches. Issues the short-lived token `callsvc` trusts. | Call logic. It only answers "who is this, which organisation, and what may they do". |
-| **callsvc** (new, Go) | The brain of every call: directory, routing decisions, call control, live state, contact lookup through connectors, recordings, campaigns, reports, audit, public API and webhooks. Owns its own databases. | Carry audio. Store company records permanently (it caches briefly and keeps a snapshot per call). |
-| **Kamailio** (SIP edge) | Every SIP message in and out: device registrations, authentication, spreading calls across Asterisk nodes, push wake-up of phones, rate limits and attack blocking. Stateless; scales sideways. | Join call legs, play audio, decide business routing (it asks `callsvc` or follows its tables). |
+| **Hub frontend** (web and app) | Screens; the softphone; shows live state pushed by `callcenter`. | Talk to company systems or the call engine's control API; hold carrier or connector secrets. |
+| **Hub backend** (existing Go app) | Sign-in, sessions, people, roles and permissions, organisation settings, widget switches. Issues the short-lived token `callcenter` trusts. | Call logic. It only answers "who is this, which organisation, and what may they do". |
+| **callcenter** (new, Go) | The brain of every call: directory, routing decisions, call control, live state, contact lookup through connectors, recordings, campaigns, reports, audit, public API and webhooks. Owns its own databases. | Carry audio. Store company records permanently (it caches briefly and keeps a snapshot per call). |
+| **Kamailio** (SIP edge) | Every SIP message in and out: device registrations, authentication, spreading calls across Asterisk nodes, push wake-up of phones, rate limits and attack blocking. Stateless; scales sideways. | Join call legs, play audio, decide business routing (it asks `callcenter` or follows its tables). |
 | **rtpengine** (audio relay) | Relays encrypted audio, solves NAT, converts WebRTC audio to what carriers expect, and transcodes when needed. | Signalling or decisions. |
-| **Asterisk pool** | Joins call legs; plays menus and hold music; queues; conferences; recording; voicemail. Every decision comes from `callsvc` through ARI. Nodes are interchangeable. | Hold routing rules or business data of its own; be reachable from the internet. |
+| **Asterisk pool** | Joins call legs; plays menus and hold music; queues; conferences; recording; voicemail. Every decision comes from `callcenter` through ARI. Nodes are interchangeable. | Hold routing rules or business data of its own; be reachable from the internet. |
 | **Company systems** | Source of truth for contacts and their records. Receive outcomes, notes and events back if the company wants them. | Get written to without the organisation's explicit connector setup. |
 | **Carriers** | Deliver calls to and from real phone numbers. | — |
 
 ## 2.3 Why a separate microservice
 
 - **Different load and failure profile.** Call events are continuous and bursty; Hub's API is request/response. A slow call component must never slow Hub's sign-in, and the reverse.
-- **Different secrets.** Carrier credentials, connector credentials and recording keys live only in `callsvc`.
+- **Different secrets.** Carrier credentials, connector credentials and recording keys live only in `callcenter`.
 - **Different compliance scope.** Recordings and companies' customer data have stricter retention and audit rules than the rest of Hub.
-- **Scales on its own.** `callsvc` replicas, Kamailio nodes, rtpengine nodes and Asterisk nodes are each added independently as volume grows (10).
+- **Scales on its own.** `callcenter` replicas, Kamailio nodes, rtpengine nodes and Asterisk nodes are each added independently as volume grows (10).
 - **Replaceable parts.** The call engine sits behind one Go adapter (`engine`), and each company system behind its own connector, so either can change without touching the rest.
 
-`callsvc` is written in **Go** (the same version as the Hub backend), uses **PostgreSQL** for configuration and call records, **Redis** for live state, caches and rate limits, **NATS JetStream** for the event stream, **ClickHouse** for reports, and **S3-compatible storage** for recordings. Every dependency is pinned to its newest stable release at build time, and deprecated or unmaintained libraries are not used. See 10 §10.8 for the dependency policy.
+`callcenter` is written in **Go** (the same version as the Hub backend), uses **PostgreSQL** for configuration and call records, **Redis** for live state, caches and rate limits, **NATS JetStream** for the event stream, **ClickHouse** for reports, and **S3-compatible storage** for recordings. Every dependency is pinned to its newest stable release at build time, and deprecated or unmaintained libraries are not used. See 10 §10.8 for the dependency policy.
 
-## 2.4 Inside callsvc
+## 2.4 Inside callcenter
 
 One Go module, one package per area, each with its own tables, so it stays maintainable as it grows:
 
@@ -66,13 +66,13 @@ One Go module, one package per area, each with its own tables, so it stays maint
 | `audit` | The tamper-evident log |
 | `push` | Waking phones for incoming calls (VoIP push) |
 
-## 2.5 How Hub and callsvc trust each other
+## 2.5 How Hub and callcenter trust each other
 
 1. The person signs in to Hub as usual.
 2. When the Calls management page opens, the frontend asks Hub's backend for a **short-lived call-service token**: a signed JWT, 5 minutes, refreshed in the background. It carries the person ID, organisation ID and the person's calls permissions (e.g. `calls.use`, `calls.supervise`, `calls.recordings.play`, `calls.campaigns.manage`). It carries no personal details.
-3. The frontend sends that token to `callsvc` on every request and when opening the live-event WebSocket.
-4. `callsvc` verifies the signature with Hub's **public** key (Ed25519; Hub keeps the private key) and **re-checks the permission needed for each action**. A missing permission is a `403`, and it is logged.
-5. Which extension belongs to which person is stored in `callsvc` and managed by the organisation's admins from Hub.
+3. The frontend sends that token to `callcenter` on every request and when opening the live-event WebSocket.
+4. `callcenter` verifies the signature with Hub's **public** key (Ed25519; Hub keeps the private key) and **re-checks the permission needed for each action**. A missing permission is a `403`, and it is logged.
+5. Which extension belongs to which person is stored in `callcenter` and managed by the organisation's admins from Hub.
 
 Company systems use a different way in: API keys with scopes, described in 12 §12.5.
 
@@ -97,14 +97,14 @@ Every engine event is stored raw for 30 days (for replay and debugging) and proc
 ```
 Agent clicks "Transfer to 1004 (attended)"
    → POST /v1/calls/{id}/transfer {to: "1004", mode: "attended"} with the call-service token
-   → callsvc checks calls.use and that the call is this agent's
+   → callcenter checks calls.use and that the call is this agent's
    → engine adapter commands Asterisk through ARI
    → Asterisk emits events (consult leg ringing, answered, transfer complete)
-   → callsvc updates state, writes the audit entry "1001 transferred call X to 1004"
+   → callcenter updates state, writes the audit entry "1001 transferred call X to 1004"
    → every open screen updates from the live channel
 ```
 
-Rule: **a screen never trusts its own view as the truth.** It sends commands and redraws from the events `callsvc` pushes, so the agent, the supervisor and the wallboard always agree.
+Rule: **a screen never trusts its own view as the truth.** It sends commands and redraws from the events `callcenter` pushes, so the agent, the supervisor and the wallboard always agree.
 
 ## 2.8 Where things are stored
 

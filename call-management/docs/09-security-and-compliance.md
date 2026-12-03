@@ -51,9 +51,9 @@ Agents get `calls.use` only by default. Permissions are given through Hub's exis
 | Device ↔ engine audio | SRTP (DTLS-SRTP) only | — |
 | Device ↔ engine signalling | SIP over WSS or TLS (TLS 1.2+, 1.3 preferred) only | — |
 | Engine ↔ carrier | SIP over TLS + SRTP where the carrier supports it; otherwise a private link or VPN to the carrier, never plain SIP over the open internet | — |
-| Hub ↔ callsvc, company systems ↔ public API | HTTPS / WSS (TLS 1.2+) | — |
-| callsvc ↔ company systems (connectors) | HTTPS only; mutual TLS or signed requests where the system supports them | — |
-| callsvc ↔ engine (ARI, control) | Private network + TLS | — |
+| Hub ↔ callcenter, company systems ↔ public API | HTTPS / WSS (TLS 1.2+) | — |
+| callcenter ↔ company systems (connectors) | HTTPS only; mutual TLS or signed requests where the system supports them | — |
+| callcenter ↔ engine (ARI, control) | Private network + TLS | — |
 | Recordings, voicemails | — | AES-256-GCM per file; keys per organisation in a KMS, rotated yearly |
 | Connector and carrier secrets, push tokens | — | Encrypted with the organisation's key; decrypted only in memory when used |
 | Databases and backups | — | Encrypted disks and encrypted backups |
@@ -64,7 +64,7 @@ Nothing the service or the app sends travels unencrypted, on any network, public
 
 - Numbers are masked in the UI by default (`+254 ••• ••• 678`). "Show" reveals the number and is audited.
 - Exports mask numbers unless the exporter has a specific permission.
-- `callsvc` stores only a **snapshot** per call (reference, display name, source), never full records from company systems. Cached lookups expire (default 10 minutes) and hold no sensitive fields.
+- `callcenter` stores only a **snapshot** per call (reference, display name, source), never full records from company systems. Cached lookups expire (default 10 minutes) and hold no sensitive fields.
 - Pushes to phones carry no record details (03 §3.6).
 - Logs never contain recording content, connector responses or secrets. Numbers in logs are hashed.
 
@@ -72,7 +72,7 @@ Nothing the service or the app sends travels unencrypted, on any network, public
 
 - **Toll fraud** (someone using the platform to make expensive calls): international and premium destinations off by default; per-organisation daily spend and minute caps; per-person and per-API-key call rate limits; alerts on unusual destinations, volumes or night-time spikes; automatic suspension when a cap is hit.
 - **SIP attacks:** devices authenticate with short-lived per-device credentials (03 §3.5). Kamailio blocks scanners and floods (the pike module and ban lists), and accepts carrier traffic only from carrier addresses. Asterisk is never reachable from the internet.
-- **Engine bypass:** a device cannot place an outbound call that `callsvc` did not approve (05 §5.3).
+- **Engine bypass:** a device cannot place an outbound call that `callcenter` did not approve (05 §5.3).
 - **Account takeover through calls:** number changes are never done on a call (06 §6.4); failed verifications raise alerts.
 - **Insider misuse:** agents see only the contacts they are calling or who call them; supervisors only their teams; every lookup, reveal, recording play and action is audited, with a monthly report of unusual activity per person.
 

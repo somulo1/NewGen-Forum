@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Start everything for local development: Redis (if not already up), api (which migrates the database and runs the background
-# jobs itself), calls and the Nuxt frontend.
+# Start everything for local development: Postgres and Redis (if not already up), api (which migrates the database and runs
+# the background jobs itself), calls, the call centre (call-management/callcenter) and the Nuxt frontend.
 #   ./dev.sh          run all
 # Ctrl+C stops everything this script started.
 set -euo pipefail
@@ -11,7 +11,19 @@ set -a; source .env; set +a
 HUB_REDIS_ADDR=${HUB_REDIS_ADDR:-127.0.0.1:6390}   # the same default the server uses; .env only needs it to point elsewhere
 
 PIDS=()  # (all children share this script's process group, so cleanup kills the group)
-cleanup() { trap - EXIT INT TERM; echo; echo "stopping..."; kill 0; }
+HUB_PGDATA=${HUB_PGDATA:-$HOME/.local/share/hub-pg}
+PG_CTL=${PG_CTL:-$(ls /usr/lib/postgresql/*/bin/pg_ctl 2>/dev/null | sort -V | tail -1)}
+PG_STARTED=0
+if ! pg_isready -q -h /tmp -p 5433; then
+  if [[ -d "$HUB_PGDATA" && -n "$PG_CTL" ]]; then
+    echo "starting postgres on :5433"
+    "$PG_CTL" -D "$HUB_PGDATA" -o "-p 5433 -k /tmp" -l "$HUB_PGDATA/dev.log" -w start >/dev/null && PG_STARTED=1
+  else
+    echo "Postgres not reachable on :5433 and no data directory at $HUB_PGDATA (set HUB_PGDATA)." >&2; exit 1
+  fi
+fi
+stop_pg() { [[ $PG_STARTED == 1 ]] && "$PG_CTL" -D "$HUB_PGDATA" -m fast stop >/dev/null 2>&1 || true; }
+cleanup() { trap - EXIT INT TERM; echo; echo "stopping..."; stop_pg; kill 0; }
 trap cleanup EXIT INT TERM
 
 HUB_HTTP_ADDR=${HUB_HTTP_ADDR:-:8080}
@@ -32,7 +44,24 @@ fi
 fi
 
 
+# The call centre: its own database and roles in the same Postgres, its own Redis database, and the key pair Hub signs its
+# passes with (all made once by its dev-env script).
+CC_DIR="$ROOT/call-management/callcenter"
+set -a; eval "$("$CC_DIR/scripts/dev-env.sh")"; set +a
+CC_REDIS_DB=${CC_REDIS_DB:-2}
+if [[ $REDIS_OFF == 1 ]]; then
+  CC_REDIS_PORT=6391
+  if command -v redis-server >/dev/null; then redis-server --port $CC_REDIS_PORT --save "" --appendonly no >/dev/null & PIDS+=($!); sleep 1; fi
+  export CC_REDIS_URL=${CC_REDIS_URL:-redis://127.0.0.1:$CC_REDIS_PORT/$CC_REDIS_DB}
+else
+  export CC_REDIS_URL=${CC_REDIS_URL:-redis://${HUB_REDIS_PASS:+:$HUB_REDIS_PASS@}$REDIS_HOST:$REDIS_PORT/$CC_REDIS_DB}
+fi
+export CC_ENV=dev CC_HTTP_ADDR=${CC_HTTP_ADDR:-127.0.0.1:8095} CC_INTERNAL_ADDR=${CC_INTERNAL_ADDR:-127.0.0.1:8096}
+export CC_HUB_ORIGINS=${CC_HUB_ORIGINS:-http://localhost:3000}
+export HUB_PBX_URL=${HUB_PBX_URL:-http://127.0.0.1:${CC_HTTP_ADDR##*:}}
+
 go build -o bin/hub-api . ; go build -o bin/hub-calls ./cmd/calls
+(cd "$CC_DIR" && go build -o "$ROOT/backend/bin/callcenter" ./cmd/callcenter)
 prefix() { sed -u "s/^/[$1] /"; }
 if [[ $REDIS_OFF == 1 ]]; then
   HUB_WITH_CALLS=on HUB_CALLS_URL="http://127.0.0.1:${HUB_HTTP_ADDR##*:}/calls-signal" bin/hub-api 2>&1 | prefix api & PIDS+=($!)
@@ -40,7 +69,8 @@ else
   bin/hub-api    2>&1 | prefix api    & PIDS+=($!)
   bin/hub-calls  2>&1 | prefix calls  & PIDS+=($!)
 fi
+bin/callcenter 2>&1 | prefix callcenter & PIDS+=($!)
 (cd "$ROOT/frontend" && npm run dev 2>&1 | prefix web) & PIDS+=($!)
 
-echo "api :8080  calls :8090  web :3000   (Ctrl+C to stop)"
+echo "api :8080  calls :8090  callcenter :${CC_HTTP_ADDR##*:} (private :${CC_INTERNAL_ADDR##*:})  web :3000   (Ctrl+C to stop)"
 wait

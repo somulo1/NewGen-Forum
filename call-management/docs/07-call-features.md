@@ -9,7 +9,7 @@ For each feature: what the user sees, what actually happens underneath, and the 
 
 ## 7.2 Hold
 - **User:** Hold → the other party hears the hold tune; the agent sees "On hold · caller hears Calm care" and can press **Hear tune**.
-- **Underneath:** the device asks callsvc, which moves the other party into a holding bridge with the organisation's **hold music** (ARI). The service records hold start and stop.
+- **Underneath:** the device asks callcenter, which moves the other party into a holding bridge with the organisation's **hold music** (ARI). The service records hold start and stop.
 - **Rules:** hold time is measured per call (reports: average hold time). After 60 s on hold the agent gets a reminder; after 3 minutes the supervisor sees it on the wallboard.
 
 ## 7.3 Keypad (DTMF)
@@ -19,8 +19,8 @@ For each feature: what the user sees, what actually happens underneath, and the 
 ## 7.4 Transfer
 | Type | What the agent does | What happens |
 |---|---|---|
-| **Blind** | Transfer now → enters 1004 / a queue / an external number | callsvc rings the target and moves the caller to it (ARI). The agent's leg ends. If the target does not answer, the call goes to the target's voicemail or back to the queue (a routing setting). |
-| **Attended** | Talk first → target answers → agent briefs them → Complete transfer | callsvc creates a consult leg to the target while the caller is on hold; Complete joins the caller to the target. "Back to the caller" hangs up the consult leg and resumes. |
+| **Blind** | Transfer now → enters 1004 / a queue / an external number | callcenter rings the target and moves the caller to it (ARI). The agent's leg ends. If the target does not answer, the call goes to the target's voicemail or back to the queue (a routing setting). |
+| **Attended** | Talk first → target answers → agent briefs them → Complete transfer | callcenter creates a consult leg to the target while the caller is on hold; Complete joins the caller to the target. "Back to the caller" hangs up the consult leg and resumes. |
 
 - Transfers to external numbers are allowed only to an allow-list (e.g. partner helplines), set by an admin.
 - The contact card, verification state and notes **travel with the call**: the receiving agent sees "Transferred from Daisy (1004) · verified ✔ · note: wants to change plan".
@@ -44,7 +44,7 @@ For each feature: what the user sees, what actually happens underneath, and the 
 
 ## 7.8 Voicemail
 - Boxes: one per agent extension and one per queue (Customer care, Collections, …).
-- The engine records the message and callsvc gets the event; the archiver stores it like a recording.
+- The engine records the message and callcenter gets the event; the archiver stores it like a recording.
 - **Transcription:** optional speech-to-text (phase 3) so agents can read messages; transcripts are stored with the message.
 - A queue voicemail is a **task**: assigned to the queue, someone must call back and mark it handled. Unhandled for 2 working hours → wallboard alert.
 
@@ -69,7 +69,7 @@ Every status change is stored with time, so reports can show time spent in each 
 | Barge in | Both | Yes | Yes |
 
 - Requires `calls.supervise`, and only for agents in the supervisor's teams/queues.
-- Started from Monitoring; underneath, callsvc creates an ARI **snoop** channel on the agent's call (listen: hear both; whisper: speak to the agent only) or adds the supervisor to the bridge (barge), and rings the supervisor's devices.
+- Started from Monitoring; underneath, callcenter creates an ARI **snoop** channel on the agent's call (listen: hear both; whisper: speak to the agent only) or adds the supervisor to the bridge (barge), and rings the supervisor's devices.
 - Every session is logged (who, which call, mode, start, end) in the compliance log.
 
 ## 7.11 Messaging (later phase)

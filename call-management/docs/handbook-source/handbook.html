@@ -32,7 +32,7 @@ h1 { page-break-before: always; font-size: 18pt; border-bottom: 3px solid var(--
 .cover h1 { page-break-before: avoid; border: 0; font-size: 26pt; }
 blockquote { border-left: 3px solid var(--acc); margin: 6pt 0; padding: 2pt 10pt; color: var(--muted); }
 </style></head><body><div class="cover"><div class="tag">Hub · Calls management</div><h1>Call management service</h1><p class="muted">Handbook · built 03 December 2026 from call-management/docs</p><h3>Contents</h3><ul class="toc" style="list-style:none;padding-left:0"><li><a href="#01-voip-from-scratch">1. VoIP from scratch</a></li><li><a href="#02-architecture">2. Architecture</a></li><li><a href="#03-call-engine-and-extensions">3. The call engine and virtual extensions</a></li><li><a href="#04-inbound-calls">4. Inbound calls: someone calls the company</a></li><li><a href="#05-outbound-calls">5. Outbound calls: the company calls someone</a></li><li><a href="#06-caller-identification">6. Caller identification from the company's own systems</a></li><li><a href="#07-call-features">7. Call features in detail</a></li><li><a href="#08-data-and-api">8. Data model and API</a></li><li><a href="#09-security-and-compliance">9. Security and compliance</a></li><li><a href="#10-operations">10. Operations: deploy, scale, monitor, recover</a></li><li><a href="#11-rollout-and-open-questions">11. Rollout plan and open questions</a></li><li><a href="#12-integrations">12. Integrations: connecting any company's systems</a></li></ul></div><section id="README"><h1>Call management service: documentation</h1>
-<p>These documents describe the <strong>call management service</strong> (<code>callsvc</code>) before it is built: what it does, how a phone call moves through it, how each feature works, how it connects to a company's own systems, and how we build, secure, scale and run it.</p>
+<p>These documents describe the <strong>call management service</strong> (<code>callcenter</code>) before it is built: what it does, how a phone call moves through it, how each feature works, how it connects to a company's own systems, and how we build, secure, scale and run it.</p>
 <p>There is no code here. The Hub frontend already has the Calls management screens. They currently run on simulated data in <code>frontend/logic/pbx/</code>, and every place that must reach the real system is marked <code>PBX:</code>. These documents describe the real backend behind those screens.</p>
 <h2>The goal in one paragraph</h2>
 <p>Any organisation (a lender, a bank, a hospital, a utility, a retailer, a logistics firm, a government hotline) can run its inbound and outbound phone calls from inside Hub. Every person gets a <strong>virtual extension</strong> that rings on their phone app, their browser and, if they want one, a desk phone. Calls are routed through menus, queues and teams. Every call is matched to the right record in <strong>the company's own systems</strong> (CRM, loan system, helpdesk, patient records, ERP) the moment it rings, through connectors the company configures. Calls are recorded, measured and auditable. The company's systems can also <strong>start calls and campaigns through our API</strong> and receive the results back. We run our own call engine, so we do not depend on a third-party PBX such as Yeastar, and the service scales from a 5-person team to millions of calls a day.</p>
@@ -176,7 +176,7 @@ blockquote { border-left: 3px solid var(--acc); margin: 6pt 0; padding: 2pt 10pt
 </tr>
 <tr>
 <td><strong>Call service</strong></td>
-<td>The microservice described here (<code>callsvc</code>).</td>
+<td>The microservice described here (<code>callcenter</code>).</td>
 </tr>
 </tbody>
 </table></section><section id="01-voip-from-scratch"><h1>1. VoIP from scratch</h1>
@@ -472,7 +472,7 @@ a=sendrecv                     ← (sendonly = I put you on hold)
  └──────┬──────────────────────────────────────┬────────────────┘        │ helpdesk, records, ...  │
         │ HTTPS + WSS (API, live events)       │ SIP/WSS + SRTP          └──▲──────────────────┬───┘
         ▼                                      ▼                            │ connectors        │ public API
- ┌──────────── callsvc (Go) ─────────────┐   ┌──────── Call engine ────────────────┐ (lookup,   │ + webhooks
+ ┌──────────── callcenter (Go) ─────────────┐   ┌──────── Call engine ────────────────┐ (lookup,   │ + webhooks
  │ API gateway (Hub token + permissions) │   │ Kamailio: SIP edge, registrations,  │  actions)  │
  │ Directory: extensions, devices, DIDs  │◄──┤   load balancing, push wake-up,     │            │
  │ Routing: hours, IVR, queues, groups   │   │   fraud and flood guard             │            │
@@ -499,23 +499,23 @@ a=sendrecv                     ← (sendonly = I put you on hold)
 <tbody>
 <tr>
 <td><strong>Hub frontend</strong> (web and app)</td>
-<td>Screens; the softphone; shows live state pushed by <code>callsvc</code>.</td>
+<td>Screens; the softphone; shows live state pushed by <code>callcenter</code>.</td>
 <td>Talk to company systems or the call engine's control API; hold carrier or connector secrets.</td>
 </tr>
 <tr>
 <td><strong>Hub backend</strong> (existing Go app)</td>
-<td>Sign-in, sessions, people, roles and permissions, organisation settings, widget switches. Issues the short-lived token <code>callsvc</code> trusts.</td>
+<td>Sign-in, sessions, people, roles and permissions, organisation settings, widget switches. Issues the short-lived token <code>callcenter</code> trusts.</td>
 <td>Call logic. It only answers "who is this, which organisation, and what may they do".</td>
 </tr>
 <tr>
-<td><strong>callsvc</strong> (new, Go)</td>
+<td><strong>callcenter</strong> (new, Go)</td>
 <td>The brain of every call: directory, routing decisions, call control, live state, contact lookup through connectors, recordings, campaigns, reports, audit, public API and webhooks. Owns its own databases.</td>
 <td>Carry audio. Store company records permanently (it caches briefly and keeps a snapshot per call).</td>
 </tr>
 <tr>
 <td><strong>Kamailio</strong> (SIP edge)</td>
 <td>Every SIP message in and out: device registrations, authentication, spreading calls across Asterisk nodes, push wake-up of phones, rate limits and attack blocking. Stateless; scales sideways.</td>
-<td>Join call legs, play audio, decide business routing (it asks <code>callsvc</code> or follows its tables).</td>
+<td>Join call legs, play audio, decide business routing (it asks <code>callcenter</code> or follows its tables).</td>
 </tr>
 <tr>
 <td><strong>rtpengine</strong> (audio relay)</td>
@@ -524,7 +524,7 @@ a=sendrecv                     ← (sendonly = I put you on hold)
 </tr>
 <tr>
 <td><strong>Asterisk pool</strong></td>
-<td>Joins call legs; plays menus and hold music; queues; conferences; recording; voicemail. Every decision comes from <code>callsvc</code> through ARI. Nodes are interchangeable.</td>
+<td>Joins call legs; plays menus and hold music; queues; conferences; recording; voicemail. Every decision comes from <code>callcenter</code> through ARI. Nodes are interchangeable.</td>
 <td>Hold routing rules or business data of its own; be reachable from the internet.</td>
 </tr>
 <tr>
@@ -542,13 +542,13 @@ a=sendrecv                     ← (sendonly = I put you on hold)
 <h2>2.3 Why a separate microservice</h2>
 <ul>
 <li><strong>Different load and failure profile.</strong> Call events are continuous and bursty; Hub's API is request/response. A slow call component must never slow Hub's sign-in, and the reverse.</li>
-<li><strong>Different secrets.</strong> Carrier credentials, connector credentials and recording keys live only in <code>callsvc</code>.</li>
+<li><strong>Different secrets.</strong> Carrier credentials, connector credentials and recording keys live only in <code>callcenter</code>.</li>
 <li><strong>Different compliance scope.</strong> Recordings and companies' customer data have stricter retention and audit rules than the rest of Hub.</li>
-<li><strong>Scales on its own.</strong> <code>callsvc</code> replicas, Kamailio nodes, rtpengine nodes and Asterisk nodes are each added independently as volume grows (10).</li>
+<li><strong>Scales on its own.</strong> <code>callcenter</code> replicas, Kamailio nodes, rtpengine nodes and Asterisk nodes are each added independently as volume grows (10).</li>
 <li><strong>Replaceable parts.</strong> The call engine sits behind one Go adapter (<code>engine</code>), and each company system behind its own connector, so either can change without touching the rest.</li>
 </ul>
-<p><code>callsvc</code> is written in <strong>Go</strong> (the same version as the Hub backend), uses <strong>PostgreSQL</strong> for configuration and call records, <strong>Redis</strong> for live state, caches and rate limits, <strong>NATS JetStream</strong> for the event stream, <strong>ClickHouse</strong> for reports, and <strong>S3-compatible storage</strong> for recordings. Every dependency is pinned to its newest stable release at build time, and deprecated or unmaintained libraries are not used. See 10 §10.8 for the dependency policy.</p>
-<h2>2.4 Inside callsvc</h2>
+<p><code>callcenter</code> is written in <strong>Go</strong> (the same version as the Hub backend), uses <strong>PostgreSQL</strong> for configuration and call records, <strong>Redis</strong> for live state, caches and rate limits, <strong>NATS JetStream</strong> for the event stream, <strong>ClickHouse</strong> for reports, and <strong>S3-compatible storage</strong> for recordings. Every dependency is pinned to its newest stable release at build time, and deprecated or unmaintained libraries are not used. See 10 §10.8 for the dependency policy.</p>
+<h2>2.4 Inside callcenter</h2>
 <p>One Go module, one package per area, each with its own tables, so it stays maintainable as it grows:</p>
 <table>
 <thead>
@@ -608,13 +608,13 @@ a=sendrecv                     ← (sendonly = I put you on hold)
 </tr>
 </tbody>
 </table>
-<h2>2.5 How Hub and callsvc trust each other</h2>
+<h2>2.5 How Hub and callcenter trust each other</h2>
 <ol>
 <li>The person signs in to Hub as usual.</li>
 <li>When the Calls management page opens, the frontend asks Hub's backend for a <strong>short-lived call-service token</strong>: a signed JWT, 5 minutes, refreshed in the background. It carries the person ID, organisation ID and the person's calls permissions (e.g. <code>calls.use</code>, <code>calls.supervise</code>, <code>calls.recordings.play</code>, <code>calls.campaigns.manage</code>). It carries no personal details.</li>
-<li>The frontend sends that token to <code>callsvc</code> on every request and when opening the live-event WebSocket.</li>
-<li><code>callsvc</code> verifies the signature with Hub's <strong>public</strong> key (Ed25519; Hub keeps the private key) and <strong>re-checks the permission needed for each action</strong>. A missing permission is a <code>403</code>, and it is logged.</li>
-<li>Which extension belongs to which person is stored in <code>callsvc</code> and managed by the organisation's admins from Hub.</li>
+<li>The frontend sends that token to <code>callcenter</code> on every request and when opening the live-event WebSocket.</li>
+<li><code>callcenter</code> verifies the signature with Hub's <strong>public</strong> key (Ed25519; Hub keeps the private key) and <strong>re-checks the permission needed for each action</strong>. A missing permission is a <code>403</code>, and it is logged.</li>
+<li>Which extension belongs to which person is stored in <code>callcenter</code> and managed by the organisation's admins from Hub.</li>
 </ol>
 <p>Company systems use a different way in: API keys with scopes, described in 12 §12.5.</p>
 <h2>2.6 Live data flow (events)</h2>
@@ -632,13 +632,13 @@ a=sendrecv                     ← (sendonly = I put you on hold)
 <h2>2.7 Request flow (actions)</h2>
 <pre><code>Agent clicks &quot;Transfer to 1004 (attended)&quot;
    → POST /v1/calls/{id}/transfer {to: &quot;1004&quot;, mode: &quot;attended&quot;} with the call-service token
-   → callsvc checks calls.use and that the call is this agent's
+   → callcenter checks calls.use and that the call is this agent's
    → engine adapter commands Asterisk through ARI
    → Asterisk emits events (consult leg ringing, answered, transfer complete)
-   → callsvc updates state, writes the audit entry &quot;1001 transferred call X to 1004&quot;
+   → callcenter updates state, writes the audit entry &quot;1001 transferred call X to 1004&quot;
    → every open screen updates from the live channel
 </code></pre>
-<p>Rule: <strong>a screen never trusts its own view as the truth.</strong> It sends commands and redraws from the events <code>callsvc</code> pushes, so the agent, the supervisor and the wallboard always agree.</p>
+<p>Rule: <strong>a screen never trusts its own view as the truth.</strong> It sends commands and redraws from the events <code>callcenter</code> pushes, so the agent, the supervisor and the wallboard always agree.</p>
 <h2>2.8 Where things are stored</h2>
 <table>
 <thead>
@@ -698,7 +698,7 @@ a=sendrecv                     ← (sendonly = I put you on hold)
 </table>
 <h2>2.9 Every table is per organisation</h2>
 <p>Every table carries <code>org_id</code>, protected by Postgres row-level security (the same pattern as Hub). Every NATS subject and Redis key starts with the organisation, and every SIP request is checked against the organisation's own SIP domain. One organisation can never see, route to, or bill against another.</p></section><section id="03-call-engine-and-extensions"><h1>3. The call engine and virtual extensions</h1>
-<p>We run our own call engine instead of depending on a commercial PBX (Yeastar or similar). This chapter covers what the engine is made of, how <code>callsvc</code> controls it, how virtual extensions and devices work, and how a company moves to us from Yeastar.</p>
+<p>We run our own call engine instead of depending on a commercial PBX (Yeastar or similar). This chapter covers what the engine is made of, how <code>callcenter</code> controls it, how virtual extensions and devices work, and how a company moves to us from Yeastar.</p>
 <h2>3.1 Why our own engine</h2>
 <table>
 <thead>
@@ -763,12 +763,12 @@ a=sendrecv                     ← (sendonly = I put you on hold)
 </tr>
 </tbody>
 </table>
-<p>Versions: each is pinned to its newest stable or LTS release at build time and upgraded on a schedule (10 §10.8). All three run as separate, unmodified processes, and <code>callsvc</code> talks to them only over the network. Their GPL licences therefore do not reach our code. If we ever ship the engine to a company's own servers, we must also offer those components' source code, as their licences require.</p>
+<p>Versions: each is pinned to its newest stable or LTS release at build time and upgraded on a schedule (10 §10.8). All three run as separate, unmodified processes, and <code>callcenter</code> talks to them only over the network. Their GPL licences therefore do not reach our code. If we ever ship the engine to a company's own servers, we must also offer those components' source code, as their licences require.</p>
 <p><strong>Why Asterisk with ARI rather than FreeSWITCH:</strong> FreeSWITCH carries more calls per server, but the Go libraries for controlling it are unmaintained, and its official packages now need a vendor account. ARI is plain HTTPS and WebSocket, which Go handles with its standard library. Kamailio in front spreads calls over as many Asterisk nodes as needed, so capacity per node matters less than control and maintainability. The <code>engine</code> package isolates this choice; replacing Asterisk later means rewriting one adapter.</p>
-<h2>3.3 How callsvc controls every call</h2>
-<p>Asterisk holds <strong>no business rules</strong>. Its dialplan sends every call straight into our ARI application (<code>Stasis(callsvc)</code>). From then on, <code>callsvc</code> decides each step:</p>
-<pre><code>Call arrives on an Asterisk node ──► ARI event StasisStart ──► callsvc
-callsvc: which organisation and number? open now? what does the route say?
+<h2>3.3 How callcenter controls every call</h2>
+<p>Asterisk holds <strong>no business rules</strong>. Its dialplan sends every call straight into our ARI application (<code>Stasis(callcenter)</code>). From then on, <code>callcenter</code> decides each step:</p>
+<pre><code>Call arrives on an Asterisk node ──► ARI event StasisStart ──► callcenter
+callcenter: which organisation and number? open now? what does the route say?
    ├─ play greeting / menu       (ARI: play, collect keypresses)
    ├─ put in a queue             (ARI: move the caller into a holding bridge with music)
    ├─ ring an extension          (ARI: originate to the extension through Kamailio, then bridge)
@@ -776,8 +776,8 @@ callsvc: which organisation and number? open now? what does the route say?
    ├─ supervise                  (ARI: snoop channel, for listen / whisper)
    └─ voicemail                  (ARI: record the caller's message)
 </code></pre>
-<p><strong>Queues live in callsvc, not in Asterisk.</strong> Asterisk's built-in queue is local to one server; with a pool of servers, a queue must be shared. The waiting list for each queue, its order, the agents logged in and their status all live in Redis, owned by <code>callsvc</code>. A caller waits in a holding bridge on whichever node took the call. When <code>callsvc</code> picks an agent (longest idle, ring all, skills, least calls, round robin), it rings that agent's extension from the same node and joins the two. Any number of nodes therefore serve one queue, and a node can be drained without losing waiting callers' places.</p>
-<p><strong>Commands are idempotent.</strong> Every ARI command carries our own ID, so a retry after a timeout never rings someone twice. If a <code>callsvc</code> replica dies mid-call, another takes over the ARI connection to that node and rebuilds the state from Redis plus ARI's list of live channels and bridges.</p>
+<p><strong>Queues live in callcenter, not in Asterisk.</strong> Asterisk's built-in queue is local to one server; with a pool of servers, a queue must be shared. The waiting list for each queue, its order, the agents logged in and their status all live in Redis, owned by <code>callcenter</code>. A caller waits in a holding bridge on whichever node took the call. When <code>callcenter</code> picks an agent (longest idle, ring all, skills, least calls, round robin), it rings that agent's extension from the same node and joins the two. Any number of nodes therefore serve one queue, and a node can be drained without losing waiting callers' places.</p>
+<p><strong>Commands are idempotent.</strong> Every ARI command carries our own ID, so a retry after a timeout never rings someone twice. If a <code>callcenter</code> replica dies mid-call, another takes over the ARI connection to that node and rebuilds the state from Redis plus ARI's list of live channels and bridges.</p>
 <h2>3.4 Organisations inside the engine</h2>
 <ul>
 <li>Each organisation has its own SIP domain, e.g. <code>acme.sip.example.com</code>. Every extension is <code>1001@acme.sip.example.com</code>, so extension 1001 can exist in many organisations without clashing.</li>
@@ -806,11 +806,11 @@ callsvc: which organisation and number? open now? what does the route say?
 </tr>
 <tr>
 <td><strong>Each device has its own credentials</strong></td>
-<td>When a device signs in, Hub asks <code>callsvc</code> for SIP credentials <strong>for that device only</strong>. They are time-limited credentials derived from a secret only Kamailio and <code>callsvc</code> know (Kamailio's ephemeral authentication). The person never sees a SIP password, and there is nothing long-lived to steal from a device.</td>
+<td>When a device signs in, Hub asks <code>callcenter</code> for SIP credentials <strong>for that device only</strong>. They are time-limited credentials derived from a secret only Kamailio and <code>callcenter</code> know (Kamailio's ephemeral authentication). The person never sees a SIP password, and there is nothing long-lived to steal from a device.</td>
 </tr>
 <tr>
 <td><strong>Devices follow Hub's device rules</strong></td>
-<td>The phone device is tied to the person's bound phone in Hub. When Hub signs a device out (device change, account blocked, deactivated or removed), <code>callsvc</code> revokes its credentials and Kamailio drops its registration at once.</td>
+<td>The phone device is tied to the person's bound phone in Hub. When Hub signs a device out (device change, account blocked, deactivated or removed), <code>callcenter</code> revokes its credentials and Kamailio drops its registration at once.</td>
 </tr>
 <tr>
 <td><strong>Limits</strong></td>
@@ -838,8 +838,8 @@ callsvc: which organisation and number? open now? what does the route say?
 <p>A phone app cannot keep a connection open all day; the operating system stops it. Hub's phone app is reached the way all serious calling apps are, following RFC 8599 (push for SIP):</p>
 <pre><code>Call for 1003 arrives at Kamailio
  ├─ browser and desk phone registered → ring them now
- └─ phone app asleep → Kamailio holds the call (tsilo module) and asks callsvc to push
-        callsvc → APNs VoIP push (iPhone) / FCM high-priority message (Android)
+ └─ phone app asleep → Kamailio holds the call (tsilo module) and asks callcenter to push
+        callcenter → APNs VoIP push (iPhone) / FCM high-priority message (Android)
         phone wakes → system call screen shows &quot;Hub · Grace Wanjiku&quot; (CallKit / ConnectionService)
         app registers over WSS (~1–2 s) → Kamailio sends the held call to it at once
 </code></pre>
@@ -851,7 +851,7 @@ callsvc: which organisation and number? open now? what does the route say?
 </ul>
 <h2>3.7 Desk phones (optional)</h2>
 <ul>
-<li>Supported through automatic setup ("provisioning"). An admin adds the phone's MAC address in Hub and picks the extension. The phone fetches its configuration over HTTPS from <code>callsvc</code>, identified by its factory certificate where the brand supports it (Yealink, Fanvil, Grandstream, Poly).</li>
+<li>Supported through automatic setup ("provisioning"). An admin adds the phone's MAC address in Hub and picks the extension. The phone fetches its configuration over HTTPS from <code>callcenter</code>, identified by its factory certificate where the brand supports it (Yealink, Fanvil, Grandstream, Poly).</li>
 <li>The configuration carries device-only credentials, SIP over TLS and SRTP. Desk phones never use plain SIP.</li>
 <li>Keys on the phone (busy lamps for colleagues, park slots, queue log-in) are generated from the person's team and settings.</li>
 </ul>
@@ -881,7 +881,7 @@ callsvc: which organisation and number? open now? what does the route say?
 <td>No local business state, so a node can be added or drained at any time</td>
 </tr>
 <tr>
-<td>callsvc</td>
+<td>callcenter</td>
 <td>More replicas; each Asterisk node's ARI connection owned by one replica (lease in Redis), reassigned on failure</td>
 <td>Stateless apart from Redis and Postgres</td>
 </tr>
@@ -930,7 +930,7 @@ callsvc: which organisation and number? open now? what does the route say?
 [1] Carrier → SIP INVITE on our trunk to DID +254709000200 → Kamailio → an Asterisk node     (0 s)
  │      Kamailio: which organisation owns this DID? is the source a known carrier?
  ▼
-[2] callsvc: inbound route for that DID → are we open?
+[2] callcenter: inbound route for that DID → are we open?
  │      ├── closed / holiday → after-hours message → voicemail / on-call group / another number
  │      └── open ↓
  ▼
@@ -944,7 +944,7 @@ callsvc: which organisation and number? open now? what does the route say?
  │      ├── waited longer than the maximum → queue voicemail or overflow queue
  │      └── agent free ↓
  ▼
-[5] callsvc picks an agent (strategy) → rings all of their devices
+[5] callcenter picks an agent (strategy) → rings all of their devices
  │      contact lookup through the organisation's connectors → ringing card          (target &lt; 1 s)
  ▼
 [6] Agent answers on any device → talk, recorded from the first second (if the org records)
@@ -953,7 +953,7 @@ callsvc: which organisation and number? open now? what does the route say?
  ▼
 [8] Call record closed, recording archived, webhook call.ended sent, history in reports
 </code></pre>
-<p>Routes do not have to end in a queue. An inbound route can go straight to an extension (a direct line), a ring group, a menu, voicemail, an outside number, or an <strong>external decision</strong>: <code>callsvc</code> asks the company's own system where to send this caller (12 §12.4). For example, "send customers in arrears to Collections, VIPs to their account manager, everyone else to the menu".</p>
+<p>Routes do not have to end in a queue. An inbound route can go straight to an extension (a direct line), a ring group, a menu, voicemail, an outside number, or an <strong>external decision</strong>: <code>callcenter</code> asks the company's own system where to send this caller (12 §12.4). For example, "send customers in arrears to Collections, VIPs to their account manager, everyone else to the menu".</p>
 <h2>4.2 Step by step</h2>
 <h3>Step 1: the call arrives</h3>
 <ul>
@@ -994,7 +994,7 @@ callsvc: which organisation and number? open now? what does the route say?
 <tbody>
 <tr>
 <td>0 ms</td>
-<td>callsvc chooses agent 1003 and tells the Asterisk node to ring extension 1003</td>
+<td>callcenter chooses agent 1003 and tells the Asterisk node to ring extension 1003</td>
 </tr>
 <tr>
 <td>~10 ms</td>
@@ -1018,7 +1018,7 @@ callsvc: which organisation and number? open now? what does the route say?
 </tr>
 </tbody>
 </table>
-<p>If the agent does not answer within the ring time, <code>callsvc</code> moves on to the next agent and records "missed by 1003" (reported as a missed call per agent).</p>
+<p>If the agent does not answer within the ring time, <code>callcenter</code> moves on to the next agent and records "missed by 1003" (reported as a missed call per agent).</p>
 <p><strong>Who sees the ringing card:</strong> only the agent being rung. It appears on any Hub page.</p>
 <h3>Step 6: talking</h3>
 <ul>
@@ -1069,10 +1069,10 @@ callsvc: which organisation and number? open now? what does the route say?
 </tr>
 <tr>
 <td>An Asterisk node fails</td>
-<td>Calls on that node drop (callers can redial at once); new calls go to the other nodes. Waiting callers on other nodes keep their places, because queues live in callsvc.</td>
+<td>Calls on that node drop (callers can redial at once); new calls go to the other nodes. Waiting callers on other nodes keep their places, because queues live in callcenter.</td>
 </tr>
 <tr>
-<td>A callsvc replica fails</td>
+<td>A callcenter replica fails</td>
 <td>Another replica takes over that node's ARI connection within seconds and rebuilds live state. Calls in progress keep their audio.</td>
 </tr>
 <tr>
@@ -1117,12 +1117,12 @@ callsvc: which organisation and number? open now? what does the route say?
 <tr>
 <td><strong>Campaign</strong></td>
 <td>An agent presses "Call the next one" (preview), or the dialer starts calls itself (progressive)</td>
-<td>Preview: the agent's device. Progressive: callsvc rings the agent first, then the number. Campaigns can be created by an admin in Hub or <strong>by a company system through the API</strong> (12).</td>
+<td>Preview: the agent's device. Progressive: callcenter rings the agent first, then the number. Campaigns can be created by an admin in Hub or <strong>by a company system through the API</strong> (12).</td>
 </tr>
 </tbody>
 </table>
 <h2>5.2 Checks before any number is dialled (in this order)</h2>
-<p>Every outbound attempt goes through <code>callsvc</code> first, whoever starts it. It refuses with a clear message if a check fails, and logs the refusal.</p>
+<p>Every outbound attempt goes through <code>callcenter</code> first, whoever starts it. It refuses with a clear message if a check fails, and logs the refusal.</p>
 <ol>
 <li><strong>Permission:</strong> the person has <code>calls.use</code> (plus <code>calls.campaigns.run</code> for campaigns). An API key must have the <code>calls.write</code> scope and act for an extension it is allowed to use.</li>
 <li><strong>Number valid:</strong> normalised to E.164 and matched against the organisation's <strong>allowed destinations</strong>: local mobile and landline by default; international, premium and short codes only if an admin enables them, per queue or per person.</li>
@@ -1135,7 +1135,7 @@ callsvc: which organisation and number? open now? what does the route say?
 </ol>
 <p>Only then is the call placed.</p>
 <h2>5.3 The call itself</h2>
-<pre><code>Hub (agent 1001)                   callsvc                         Call engine                Carrier → contact
+<pre><code>Hub (agent 1001)                   callcenter                         Call engine                Carrier → contact
  │ POST /v1/calls {to, reason, as}─►│ checks 1–8, creates call row   │                          │
  │◄─────── 201 {call_id} ───────────│ (status &quot;dialling&quot;)            │                          │
  │ device: INVITE (SIP/WSS) ──────────────────────────────────────────► Kamailio: auth, org,   │
@@ -1146,7 +1146,7 @@ callsvc: which organisation and number? open now? what does the route say?
  │◄──── live: talking, timer ────────│◄── answered ───────────────────│ ◄──200 OK───────────────│
 </code></pre>
 <ul>
-<li>The engine accepts an outbound call from a device only if it matches a call row <code>callsvc</code> just approved. A device cannot get round the checks by sending SIP directly.</li>
+<li>The engine accepts an outbound call from a device only if it matches a call row <code>callcenter</code> just approved. A device cannot get round the checks by sending SIP directly.</li>
 <li><strong>Trunk choice:</strong> by destination, cost and health. If the first trunk fails with a network or carrier error, the next one is tried.</li>
 <li><strong>Ringback:</strong> from the carrier as early media; the device plays its own tone if none arrives.</li>
 <li>Results stored on the call: <code>answered</code>, <code>no_answer</code> (rang out, usually 30–45 s), <code>busy</code>, <code>rejected</code>, <code>unreachable</code> (phone off or out of coverage), <code>failed</code> (network or trunk error), <code>cancelled</code> (the agent hung up first).</li>
@@ -1286,7 +1286,7 @@ callsvc: which organisation and number? open now? what does the route say?
 </table>
 <p><code>sensitivity</code> is <code>normal</code>, <code>sensitive</code> (shown only after verification) or <code>restricted</code> (shown only with an extra permission). The organisation's admin decides each field's level when mapping the connector.</p>
 <h2>6.4 Nobody matched: identifying everyone else</h2>
-<p>A caller missing from the company's systems is not necessarily a stranger. <code>callsvc</code> then checks, in order:</p>
+<p>A caller missing from the company's systems is not necessarily a stranger. <code>callcenter</code> then checks, in order:</p>
 <table>
 <thead>
 <tr>
@@ -1409,7 +1409,7 @@ callsvc: which organisation and number? open now? what does the route say?
 <h2>7.2 Hold</h2>
 <ul>
 <li><strong>User:</strong> Hold → the other party hears the hold tune; the agent sees "On hold · caller hears Calm care" and can press <strong>Hear tune</strong>.</li>
-<li><strong>Underneath:</strong> the device asks callsvc, which moves the other party into a holding bridge with the organisation's <strong>hold music</strong> (ARI). The service records hold start and stop.</li>
+<li><strong>Underneath:</strong> the device asks callcenter, which moves the other party into a holding bridge with the organisation's <strong>hold music</strong> (ARI). The service records hold start and stop.</li>
 <li><strong>Rules:</strong> hold time is measured per call (reports: average hold time). After 60 s on hold the agent gets a reminder; after 3 minutes the supervisor sees it on the wallboard.</li>
 </ul>
 <h2>7.3 Keypad (DTMF)</h2>
@@ -1430,12 +1430,12 @@ callsvc: which organisation and number? open now? what does the route say?
 <tr>
 <td><strong>Blind</strong></td>
 <td>Transfer now → enters 1004 / a queue / an external number</td>
-<td>callsvc rings the target and moves the caller to it (ARI). The agent's leg ends. If the target does not answer, the call goes to the target's voicemail or back to the queue (a routing setting).</td>
+<td>callcenter rings the target and moves the caller to it (ARI). The agent's leg ends. If the target does not answer, the call goes to the target's voicemail or back to the queue (a routing setting).</td>
 </tr>
 <tr>
 <td><strong>Attended</strong></td>
 <td>Talk first → target answers → agent briefs them → Complete transfer</td>
-<td>callsvc creates a consult leg to the target while the caller is on hold; Complete joins the caller to the target. "Back to the caller" hangs up the consult leg and resumes.</td>
+<td>callcenter creates a consult leg to the target while the caller is on hold; Complete joins the caller to the target. "Back to the caller" hangs up the consult leg and resumes.</td>
 </tr>
 </tbody>
 </table>
@@ -1466,7 +1466,7 @@ callsvc: which organisation and number? open now? what does the route say?
 <h2>7.8 Voicemail</h2>
 <ul>
 <li>Boxes: one per agent extension and one per queue (Customer care, Collections, …).</li>
-<li>The engine records the message and callsvc gets the event; the archiver stores it like a recording.</li>
+<li>The engine records the message and callcenter gets the event; the archiver stores it like a recording.</li>
 <li><strong>Transcription:</strong> optional speech-to-text (phase 3) so agents can read messages; transcripts are stored with the message.</li>
 <li>A queue voicemail is a <strong>task</strong>: assigned to the queue, someone must call back and mark it handled. Unhandled for 2 working hours → wallboard alert.</li>
 </ul>
@@ -1551,7 +1551,7 @@ callsvc: which organisation and number? open now? what does the route say?
 </table>
 <ul>
 <li>Requires <code>calls.supervise</code>, and only for agents in the supervisor's teams/queues.</li>
-<li>Started from Monitoring; underneath, callsvc creates an ARI <strong>snoop</strong> channel on the agent's call (listen: hear both; whisper: speak to the agent only) or adds the supervisor to the bridge (barge), and rings the supervisor's devices.</li>
+<li>Started from Monitoring; underneath, callcenter creates an ARI <strong>snoop</strong> channel on the agent's call (listen: hear both; whisper: speak to the agent only) or adds the supervisor to the bridge (barge), and rings the supervisor's devices.</li>
 <li>Every session is logged (who, which call, mode, start, end) in the compliance log.</li>
 </ul>
 <h2>7.11 Messaging (later phase)</h2>
@@ -1596,7 +1596,7 @@ callsvc: which organisation and number? open now? what does the route say?
 </tbody>
 </table>
 <p>Exports to CSV and scheduled emailed reports (phase 3).</p></section><section id="08-data-and-api"><h1>8. Data model and API</h1>
-<h2>8.1 Main tables (PostgreSQL, callsvc's own database)</h2>
+<h2>8.1 Main tables (PostgreSQL, callcenter's own database)</h2>
 <p>Every table has <code>org_id</code> and is protected by row-level security (2 §2.9). Only the main columns are shown.</p>
 <pre><code>-- directory
 orgs_sip          (org_id PK, sip_domain UNIQUE, channel_limit, spend_cap_day, settings jsonb)
@@ -1804,7 +1804,7 @@ audit_events      (id bigserial, org_id, at, actor, action, target, details json
 <p>Errors use Hub's format (<code>{ "error": { "code", "message" } }</code>). Lists use cursor pagination (<code>cursor</code>, <code>size</code> ≤ 100). Every write accepts an <code>Idempotency-Key</code> header.</p>
 <p>The <strong>public API</strong> for company systems is a separate surface with API keys and scopes. It is described in 12 §12.5.</p>
 <h2>8.3 Live events to Hub (WebSocket <code>/v1/live</code>)</h2>
-<p>The frontend opens one WebSocket with the token. <code>callsvc</code> subscribes it to the channels the person may see: their own (<code>agent:{person}</code>), and for supervisors <code>queue:{id}</code> and <code>wallboard</code>.</p>
+<p>The frontend opens one WebSocket with the token. <code>callcenter</code> subscribes it to the channels the person may see: their own (<code>agent:{person}</code>), and for supervisors <code>queue:{id}</code> and <code>wallboard</code>.</p>
 <table>
 <thead>
 <tr>
@@ -2037,17 +2037,17 @@ audit_events      (id bigserial, org_id, at, actor, action, target, details json
 <td>—</td>
 </tr>
 <tr>
-<td>Hub ↔ callsvc, company systems ↔ public API</td>
+<td>Hub ↔ callcenter, company systems ↔ public API</td>
 <td>HTTPS / WSS (TLS 1.2+)</td>
 <td>—</td>
 </tr>
 <tr>
-<td>callsvc ↔ company systems (connectors)</td>
+<td>callcenter ↔ company systems (connectors)</td>
 <td>HTTPS only; mutual TLS or signed requests where the system supports them</td>
 <td>—</td>
 </tr>
 <tr>
-<td>callsvc ↔ engine (ARI, control)</td>
+<td>callcenter ↔ engine (ARI, control)</td>
 <td>Private network + TLS</td>
 <td>—</td>
 </tr>
@@ -2073,7 +2073,7 @@ audit_events      (id bigserial, org_id, at, actor, action, target, details json
 <ul>
 <li>Numbers are masked in the UI by default (<code>+254 ••• ••• 678</code>). "Show" reveals the number and is audited.</li>
 <li>Exports mask numbers unless the exporter has a specific permission.</li>
-<li><code>callsvc</code> stores only a <strong>snapshot</strong> per call (reference, display name, source), never full records from company systems. Cached lookups expire (default 10 minutes) and hold no sensitive fields.</li>
+<li><code>callcenter</code> stores only a <strong>snapshot</strong> per call (reference, display name, source), never full records from company systems. Cached lookups expire (default 10 minutes) and hold no sensitive fields.</li>
 <li>Pushes to phones carry no record details (03 §3.6).</li>
 <li>Logs never contain recording content, connector responses or secrets. Numbers in logs are hashed.</li>
 </ul>
@@ -2081,7 +2081,7 @@ audit_events      (id bigserial, org_id, at, actor, action, target, details json
 <ul>
 <li><strong>Toll fraud</strong> (someone using the platform to make expensive calls): international and premium destinations off by default; per-organisation daily spend and minute caps; per-person and per-API-key call rate limits; alerts on unusual destinations, volumes or night-time spikes; automatic suspension when a cap is hit.</li>
 <li><strong>SIP attacks:</strong> devices authenticate with short-lived per-device credentials (03 §3.5). Kamailio blocks scanners and floods (the pike module and ban lists), and accepts carrier traffic only from carrier addresses. Asterisk is never reachable from the internet.</li>
-<li><strong>Engine bypass:</strong> a device cannot place an outbound call that <code>callsvc</code> did not approve (05 §5.3).</li>
+<li><strong>Engine bypass:</strong> a device cannot place an outbound call that <code>callcenter</code> did not approve (05 §5.3).</li>
 <li><strong>Account takeover through calls:</strong> number changes are never done on a call (06 §6.4); failed verifications raise alerts.</li>
 <li><strong>Insider misuse:</strong> agents see only the contacts they are calling or who call them; supervisors only their teams; every lookup, reveal, recording play and action is audited, with a monthly report of unusual activity per person.</li>
 </ul>
@@ -2179,7 +2179,7 @@ audit_events      (id bigserial, org_id, at, actor, action, target, details json
 <tr>
 <td>Asterisk pool</td>
 <td>Private network, ≥ 2 per region</td>
-<td>Never public; only Kamailio, rtpengine and callsvc reach them</td>
+<td>Never public; only Kamailio, rtpengine and callcenter reach them</td>
 </tr>
 <tr>
 <td>coturn (TURN)</td>
@@ -2187,7 +2187,7 @@ audit_events      (id bigserial, org_id, at, actor, action, target, details json
 <td>For devices behind strict firewalls</td>
 </tr>
 <tr>
-<td>callsvc</td>
+<td>callcenter</td>
 <td>Containers (Kubernetes or Nomad) on a private network, ≥ 3 replicas</td>
 <td>Public only through the API load balancer (HTTPS/WSS)</td>
 </tr>
@@ -2219,7 +2219,7 @@ audit_events      (id bigserial, org_id, at, actor, action, target, details json
 </tbody>
 </table>
 <p><strong>Region:</strong> close to the callers and the carriers, so audio stays local. For East Africa that means a Nairobi data centre, with carrier cross-connects where possible. A second region adds failover and serves other markets. An organisation's recordings and records stay in the region it chooses.</p>
-<p>Hub (wherever it is hosted) talks to <code>callsvc</code> only over HTTPS, and Hub's backend signs the tokens <code>callsvc</code> trusts (2 §2.5). Neither depends on the other being on the same platform.</p>
+<p>Hub (wherever it is hosted) talks to <code>callcenter</code> only over HTTPS, and Hub's backend signs the tokens <code>callcenter</code> trusts (2 §2.5). Neither depends on the other being on the same platform.</p>
 <h2>10.2 Sizing</h2>
 <p><strong>What "millions" means.</strong> One million calls a day averages about 12 new calls per second, with peaks around 100 per second. At about 3 minutes per call, that is roughly 2,000 calls at once on average and about 10,000 at peak.</p>
 <table>
@@ -2247,7 +2247,7 @@ audit_events      (id bigserial, org_id, at, actor, action, target, details json
 <td>12–20 nodes</td>
 </tr>
 <tr>
-<td>callsvc</td>
+<td>callcenter</td>
 <td>Thousands of API requests and events per second per replica</td>
 <td>4–8 replicas</td>
 </tr>
@@ -2277,12 +2277,12 @@ audit_events      (id bigserial, org_id, at, actor, action, target, details json
 <p><strong>Codecs and transcoding.</strong> WebRTC devices use Opus; most carriers use G.711. Transcoding is the most CPU-hungry work, so it is done once, on rtpengine or Asterisk, and the nodes doing it are sized for it. Desk phones and carriers that both speak G.711 are relayed without transcoding.</p>
 <h2>10.3 Deployment</h2>
 <ul>
-<li>Everything is defined as code: container images, Ansible or Terraform for the media servers, Helm charts or Nomad jobs for <code>callsvc</code>.</li>
-<li><strong>callsvc</strong> ships as one Go binary in a minimal container (distroless), built reproducibly, signed, and scanned for vulnerabilities in CI.</li>
+<li>Everything is defined as code: container images, Ansible or Terraform for the media servers, Helm charts or Nomad jobs for <code>callcenter</code>.</li>
+<li><strong>callcenter</strong> ships as one Go binary in a minimal container (distroless), built reproducibly, signed, and scanned for vulnerabilities in CI.</li>
 <li><strong>Rolling updates without dropping calls:</strong></li>
 <li>An Asterisk node is <em>drained</em>: Kamailio sends it no new calls, existing calls finish, then it is updated.</li>
 <li>Kamailio and rtpengine nodes are updated one at a time behind DNS SRV and the floating IP.</li>
-<li><code>callsvc</code> replicas roll one by one; ARI connections move to another replica.</li>
+<li><code>callcenter</code> replicas roll one by one; ARI connections move to another replica.</li>
 <li><strong>Environments:</strong></li>
 <li>Development: the full engine on one machine with Docker Compose, plus a test carrier.</li>
 <li>Staging: the same topology as production at minimum size, a test trunk and test numbers.</li>
@@ -2316,7 +2316,7 @@ audit_events      (id bigserial, org_id, at, actor, action, target, details json
 <td>Average &lt; 3.5 for a carrier, a region or an organisation</td>
 </tr>
 <tr>
-<td>Engine event lag (engine → callsvc processed)</td>
+<td>Engine event lag (engine → callcenter processed)</td>
 <td>&gt; 1 s for 1 minute</td>
 </tr>
 <tr>
@@ -2376,10 +2376,10 @@ audit_events      (id bigserial, org_id, at, actor, action, target, details json
 <td>One Asterisk node</td>
 <td>Calls on it drop</td>
 <td>Those agents redial; waiting callers on other nodes are unaffected</td>
-<td>Kamailio skips the node; queues live in callsvc (3 §3.3)</td>
+<td>Kamailio skips the node; queues live in callcenter (3 §3.3)</td>
 </tr>
 <tr>
-<td>A callsvc replica</td>
+<td>A callcenter replica</td>
 <td>None</td>
 <td>Live screens reconnect within seconds</td>
 <td>Another replica takes its ARI connections and rebuilds state</td>
@@ -2420,7 +2420,7 @@ audit_events      (id bigserial, org_id, at, actor, action, target, details json
 <ul>
 <li>Postgres: continuous WAL archiving plus nightly full backups, kept 35 days. A restore is tested monthly.</li>
 <li>Recordings: object storage with versioning and a copy in a second region (where the organisation's data rules allow).</li>
-<li>Engine configuration: generated from code and <code>callsvc</code>'s database, so it is rebuilt, not backed up.</li>
+<li>Engine configuration: generated from code and <code>callcenter</code>'s database, so it is rebuilt, not backed up.</li>
 <li>Targets:</li>
 <li>Calls keep working through the failure of any single node.</li>
 <li>After a region failure: service back within 1 hour (RTO), at most 5 minutes of records lost (RPO).</li>
@@ -2459,7 +2459,7 @@ audit_events      (id bigserial, org_id, at, actor, action, target, details json
 <tr>
 <td><strong>1. Engine and extensions</strong></td>
 <td>3–8</td>
-<td>Kamailio + rtpengine + Asterisk on dedicated servers (Docker Compose in development, the production layout in staging); <code>callsvc</code> skeleton with Hub token exchange; organisations' SIP domains; extensions and devices with per-device credentials; DIDs and simple inbound routes; outbound checks and fraud caps; call records; live events; the browser softphone in Hub</td>
+<td>Kamailio + rtpengine + Asterisk on dedicated servers (Docker Compose in development, the production layout in staging); <code>callcenter</code> skeleton with Hub token exchange; organisations' SIP domains; extensions and devices with per-device credentials; DIDs and simple inbound routes; outbound checks and fraud caps; call records; live events; the browser softphone in Hub</td>
 <td>A person makes and receives a real phone call in Hub, on the browser, and it is recorded in the call history</td>
 </tr>
 <tr>
@@ -2471,7 +2471,7 @@ audit_events      (id bigserial, org_id, at, actor, action, target, details json
 <tr>
 <td><strong>3. Call centre</strong></td>
 <td>9–14</td>
-<td>Queues in <code>callsvc</code>, menus, hours and holidays, ring groups, transfer, park, conference, recording archive, voicemail, wrap-up and outcomes, supervision, wallboard</td>
+<td>Queues in <code>callcenter</code>, menus, hours and holidays, ring groups, transfer, park, conference, recording archive, voicemail, wrap-up and outcomes, supervision, wallboard</td>
 <td>A pilot team runs a real queue for two weeks</td>
 </tr>
 <tr>
@@ -2509,7 +2509,7 @@ audit_events      (id bigserial, org_id, at, actor, action, target, details json
 <p>Every phase pilots with one team for two weeks before everyone gets it.</p>
 <h2>11.2 Decisions needed</h2>
 <p><strong>Platform</strong>
-1. Hosting for the engine and <code>callsvc</code>: which data centre or cloud in Nairobi, and which second region?
+1. Hosting for the engine and <code>callcenter</code>: which data centre or cloud in Nairobi, and which second region?
 2. Licensing route in Kenya: our own Communications Authority licence, or carrying calls through a licensed partner at first?
 3. Carriers: which ones, how many channels, and a second carrier for failover from day one?
 4. Ready-made connectors: which systems do the first customers use (CRM, loan platform, helpdesk)? That decides the first ready-made connector.</p>
@@ -2523,7 +2523,7 @@ audit_events      (id bigserial, org_id, at, actor, action, target, details json
 11. Languages for menus and greetings (e.g. English and Swahili), and professional voice recordings.
 12. Data region, DPIA owner and data protection officer sign-off.</p>
 <p><strong>Product</strong>
-13. Pricing model: per extension, per minute, per organisation, or a mix? This shapes metering in <code>callsvc</code>.
+13. Pricing model: per extension, per minute, per organisation, or a mix? This shapes metering in <code>callcenter</code>.
 14. Desk phones in phase 6 or earlier, and which brands first?
 15. Will organisations bring their own carrier trunks ("bring your own carrier"), or use only ours?</p>
 <h2>11.3 Ideas worth planning for</h2>
@@ -2540,17 +2540,17 @@ audit_events      (id bigserial, org_id, at, actor, action, target, details json
 </ul></section><section id="12-integrations"><h1>12. Integrations: connecting any company's systems</h1>
 <p>The call service knows nothing about loans, patients, parcels or policies. Everything specific to one kind of business lives in <strong>connectors</strong> (how to reach the company's systems), <strong>actions</strong> (what an agent can do in those systems during a call), and <strong>profiles</strong> (ready-made setups per industry). The same service therefore runs loan collections for a lender, appointment lines for a hospital, delivery calls for a courier and an internal IT helpdesk, without changes to its code.</p>
 <p>There are two directions:</p>
-<pre><code>           ┌──────── callsvc asks the company (connectors) ────────┐
+<pre><code>           ┌──────── callcenter asks the company (connectors) ────────┐
            │  who is calling? (lookup)    run this action          │
- callsvc ──┤  where should this call go? (routing decision)        ├──► company systems
+ callcenter ──┤  where should this call go? (routing decision)        ├──► company systems
            │  write the outcome back                               │
            └───────────────────────────────────────────────────────┘
-           ┌──────── the company asks callsvc (public API) ────────┐
- callsvc ◄─┤  call this number for this user (click-to-call)       ├─── company systems
+           ┌──────── the company asks callcenter (public API) ────────┐
+ callcenter ◄─┤  call this number for this user (click-to-call)       ├─── company systems
            │  create a campaign / add targets / request a call-back│
            │  block a number, fetch calls, recordings, reports     │
            └───────────────────────────────────────────────────────┘
- callsvc ──── webhooks: call ringing, answered, ended, outcome, recording ready … ──► company systems
+ callcenter ──── webhooks: call ringing, answered, ended, outcome, recording ready … ──► company systems
 </code></pre>
 <h2>12.1 Kinds of connector</h2>
 <table>
@@ -2640,7 +2640,7 @@ audit_events      (id bigserial, org_id, at, actor, action, target, details json
 </table>
 <p><strong>Test bench:</strong> the admin enters a phone number and sees the request sent, the raw response, the mapped card and the time taken before saving. Mappings are versioned, so a bad change can be rolled back with one click.</p>
 <h2>12.3 Actions: doing things in company systems during a call</h2>
-<p>An action is a button on the contact card that runs a request against a connected system. <code>callsvc</code> runs it on the server, never from the browser, and audits and times it.</p>
+<p>An action is a button on the contact card that runs a request against a connected system. <code>callcenter</code> runs it on the server, never from the browser, and audits and times it.</p>
 <table>
 <thead>
 <tr>

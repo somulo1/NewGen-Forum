@@ -7,11 +7,11 @@
 | **Manual dial / click-to-call in Hub** | An agent types a number, or presses Call on a contact, a history row, a voicemail or a call-back | `POST /v1/calls` → checks → the agent's device places the call |
 | **Click-to-call from a company system** | A user presses Call inside the company's CRM, loan system or helpdesk | That system calls our public API `POST /v1/calls` for the user's extension (12 §12.5). We ring the user's devices first, then the number. |
 | **Call-back task** | The system gives a waiting call-back request to a free agent | Same as manual, started when the agent accepts the task |
-| **Campaign** | An agent presses "Call the next one" (preview), or the dialer starts calls itself (progressive) | Preview: the agent's device. Progressive: callsvc rings the agent first, then the number. Campaigns can be created by an admin in Hub or **by a company system through the API** (12). |
+| **Campaign** | An agent presses "Call the next one" (preview), or the dialer starts calls itself (progressive) | Preview: the agent's device. Progressive: callcenter rings the agent first, then the number. Campaigns can be created by an admin in Hub or **by a company system through the API** (12). |
 
 ## 5.2 Checks before any number is dialled (in this order)
 
-Every outbound attempt goes through `callsvc` first, whoever starts it. It refuses with a clear message if a check fails, and logs the refusal.
+Every outbound attempt goes through `callcenter` first, whoever starts it. It refuses with a clear message if a check fails, and logs the refusal.
 
 1. **Permission:** the person has `calls.use` (plus `calls.campaigns.run` for campaigns). An API key must have the `calls.write` scope and act for an extension it is allowed to use.
 2. **Number valid:** normalised to E.164 and matched against the organisation's **allowed destinations**: local mobile and landline by default; international, premium and short codes only if an admin enables them, per queue or per person.
@@ -27,7 +27,7 @@ Only then is the call placed.
 ## 5.3 The call itself
 
 ```
-Hub (agent 1001)                   callsvc                         Call engine                Carrier → contact
+Hub (agent 1001)                   callcenter                         Call engine                Carrier → contact
  │ POST /v1/calls {to, reason, as}─►│ checks 1–8, creates call row   │                          │
  │◄─────── 201 {call_id} ───────────│ (status "dialling")            │                          │
  │ device: INVITE (SIP/WSS) ──────────────────────────────────────────► Kamailio: auth, org,   │
@@ -38,7 +38,7 @@ Hub (agent 1001)                   callsvc                         Call engine  
  │◄──── live: talking, timer ────────│◄── answered ───────────────────│ ◄──200 OK───────────────│
 ```
 
-- The engine accepts an outbound call from a device only if it matches a call row `callsvc` just approved. A device cannot get round the checks by sending SIP directly.
+- The engine accepts an outbound call from a device only if it matches a call row `callcenter` just approved. A device cannot get round the checks by sending SIP directly.
 - **Trunk choice:** by destination, cost and health. If the first trunk fails with a network or carrier error, the next one is tried.
 - **Ringback:** from the carrier as early media; the device plays its own tone if none arrives.
 - Results stored on the call: `answered`, `no_answer` (rang out, usually 30–45 s), `busy`, `rejected`, `unreachable` (phone off or out of coverage), `failed` (network or trunk error), `cancelled` (the agent hung up first).

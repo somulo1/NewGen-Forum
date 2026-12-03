@@ -23,7 +23,7 @@ func TestPassFollowsTheWidgetAndRights(t *testing.T) {
 	pub := ed25519.NewKeyFromSeed(e.A.Cfg.PBXSeed).Public()
 	claims := jwt.MapClaims{}
 	if _, err := jwt.ParseWithClaims(out["token"].(string), claims, func(*jwt.Token) (any, error) { return pub, nil },
-		jwt.WithValidMethods([]string{"EdDSA"}), jwt.WithAudience("callsvc"), jwt.WithIssuer("hub")); err != nil {
+		jwt.WithValidMethods([]string{"EdDSA"}), jwt.WithAudience("callcenter"), jwt.WithIssuer("hub")); err != nil {
 		t.Fatal(err)
 	}
 	if claims["org"] != e.OrgID(slug) || out["url"] != "https://calls.example.com" {

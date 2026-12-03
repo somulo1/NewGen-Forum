@@ -1,6 +1,6 @@
 # Call management service: documentation
 
-These documents describe the **call management service** (`callsvc`) before it is built: what it does, how a phone call moves through it, how each feature works, how it connects to a company's own systems, and how we build, secure, scale and run it.
+These documents describe the **call management service** (`callcenter`) before it is built: what it does, how a phone call moves through it, how each feature works, how it connects to a company's own systems, and how we build, secure, scale and run it.
 
 There is no code here. The Hub frontend already has the Calls management screens. They currently run on simulated data in `frontend/logic/pbx/`, and every place that must reach the real system is marked `PBX:`. These documents describe the real backend behind those screens.
 
@@ -50,4 +50,4 @@ Any organisation (a lender, a bank, a hospital, a utility, a retailer, a logisti
 | **Connected system** | A company system the service talks to through a connector: CRM, loan system, helpdesk, ERP, patient records. |
 | **Connector** | A configured link to one connected system: how to look up contacts, what to show, which actions the agent may run. See 12. |
 | **Profile** | A ready-made starting configuration for one kind of work (collections, customer care, sales, appointments, …). See 12. |
-| **Call service** | The microservice described here (`callsvc`). |
+| **Call service** | The microservice described here (`callcenter`). |
