@@ -9,7 +9,9 @@ import (
 )
 
 // carrierIP is a public test address no earlier run used (the test database keeps every run's trunks).
-func carrierIP() string { return fmt.Sprintf("2001:db8:%x:%x::1", rand.IntN(0xffff), rand.IntN(0xffff)) }
+func carrierIP() string {
+	return fmt.Sprintf("2001:db8:%x:%x::1", rand.IntN(0xffff), rand.IntN(0xffff))
+}
 
 func TestOwnCarrierTrunkIsCheckedAndProvisioned(t *testing.T) {
 	r := newRig(t)

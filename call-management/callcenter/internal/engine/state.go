@@ -53,6 +53,14 @@ type state struct {
 	Held      bool            `json:"held,omitempty"`
 	Music     string          `json:"music,omitempty"` // the channel hearing hold music
 	RecParts  int             `json:"rec_parts,omitempty"`
+	Private   private         `json:"private"`
+}
+
+// private keeps the call's fields the API never shows (so its JSON drops them) across a takeover by another replica.
+type private struct {
+	Org    uuid.UUID  `json:"org"`
+	Trunk  *uuid.UUID `json:"trunk,omitempty"`
+	Device *uuid.UUID `json:"device,omitempty"`
 }
 
 // queued is a caller waiting in a queue, with the queue as it was when they joined.
@@ -82,6 +90,7 @@ func (n *node) track(st *state) {
 }
 
 func (n *node) save(ctx context.Context, st *state) {
+	st.Private = private{Org: st.Call.Org, Trunk: st.Call.Trunk, Device: st.Call.Device}
 	b, err := json.Marshal(st)
 	if err == nil {
 		err = n.e.R.HSet(ctx, stateKey(n.name), st.id(), b).Err()
@@ -124,16 +133,28 @@ func (n *node) restore(ctx context.Context) {
 		if json.Unmarshal([]byte(raw), st) != nil || st.Call == nil {
 			continue
 		}
+		st.Call.Org, st.Call.Trunk, st.Call.Device, st.Call.Node = st.Private.Org, st.Private.Trunk, st.Private.Device, n.name
+		var dropped *leg
 		for ch, l := range st.Legs {
 			if !live[ch] {
 				n.release(ctx, st, l)
 				delete(st.Legs, ch)
+				dropped = l
 			}
 		}
 		n.track(st)
-		if !live[st.A] {
+		switch {
+		case !live[st.A]:
 			st.ADone = true
 			n.end(ctx, st, "lost")
+		case dropped == nil:
+		case st.Winner != "" && st.Legs[st.Winner] == nil: // the agent's side vanished mid-call
+			st.HungUpBy = first(st.HungUpBy, st.side(false))
+			_ = n.ari.Hangup(ctx, st.A, "normal")
+			n.save(ctx, st)
+		case st.Winner == "" && len(st.Legs) == 0: // nobody is ringing any more
+			n.unanswered(ctx, st, dropped, 0)
+			n.save(ctx, st)
 		}
 	}
 }

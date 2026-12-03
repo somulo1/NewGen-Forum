@@ -96,14 +96,6 @@ func (s *Service) ExtensionOf(ctx context.Context, tx pgx.Tx, person uuid.UUID) 
 	return e, err
 }
 
-func (s *Service) Extension(ctx context.Context, tx pgx.Tx, id uuid.UUID) (*Extension, error) {
-	e, err := scanExt(tx.QueryRow(ctx, `select `+extCols+` from cc.extensions where id = $1`, id))
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, httpx.NotFound("Extension")
-	}
-	return e, err
-}
-
 func (s *Service) Extensions(ctx context.Context, tx pgx.Tx) ([]Extension, error) {
 	rows, err := tx.Query(ctx, `select `+extCols+` from cc.extensions order by number`)
 	if err != nil {

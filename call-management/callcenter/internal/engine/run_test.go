@@ -3,6 +3,7 @@ package engine_test
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -69,15 +70,24 @@ func TestARunningEngineServesItsNodeTakesCommandsAndRecoversCalls(t *testing.T) 
 		waitFor(t, "the lease", func() bool { return e.Mini.Exists("cc:lease:ast1") })
 		return cancel
 	}
-	callFrom := func(id string) {
+	callFrom := func(id, did string) {
 		before := f.lastLeg()
 		f.events <- ari.Event{Type: "StasisStart", Args: []string{"inbound"}, Channel: &ari.Channel{ID: id,
-			Caller: ari.Party{Number: "+254712000555"}, Vars: map[string]string{"HUB_DID": o.DID}}}
+			Caller: ari.Party{Number: "+254712000555"}, Vars: map[string]string{"HUB_DID": did}}}
 		waitFor(t, "the agent's phone to ring", func() bool { return f.lastLeg() != before })
+		waitFor(t, "the call to be saved", func() bool {
+			keys, _ := e.Mini.HKeys("cc:state:ast1")
+			for _, v := range keys {
+				if strings.Contains(e.Mini.HGet("cc:state:ast1", v), f.lastLeg()) {
+					return true
+				}
+			}
+			return false
+		})
 	}
 
 	stop := run()
-	callFrom("carrier-run-1")
+	callFrom("carrier-run-1", o.DID)
 	f.events <- ari.Event{Type: "Dial", Peer: &ari.Channel{ID: f.lastLeg()}, DialStatus: "ANSWER"}
 	waitFor(t, "the bridge", func() bool { return f.contains("bridge carrier-run-1," + f.lastLeg()) })
 	var call string
@@ -89,26 +99,33 @@ func TestARunningEngineServesItsNodeTakesCommandsAndRecoversCalls(t *testing.T) 
 	e.Engine.R.Publish(context.Background(), "cc:cmd:ast1", cmd)
 	waitFor(t, "the hangup command", func() bool { return f.contains("hangup carrier-run-1 normal") })
 
-	callFrom("carrier-run-2")
-	stop()
-	waitFor(t, "the lease to be given back", func() bool { return !e.Mini.Exists("cc:lease:ast1") })
+	ended := func(org uuid.UUID, result string) func() bool {
+		return func() bool {
+			var n int
+			_ = e.St.Owner.QueryRow(context.Background(), `select count(*) from cc.calls where org_id = $1 and status = 'ended'
+				and ($2 = '' or result = $2)`, org, result).Scan(&n)
+			return n == 1
+		}
+	}
+	restart := func(alive ...ari.Channel) {
+		stop()
+		waitFor(t, "the lease to be given back", func() bool { return !e.Mini.Exists("cc:lease:ast1") })
+		f.amu.Lock()
+		f.alive = alive
+		f.amu.Unlock()
+		stop = run()
+	}
 
-	f.amu.Lock()
-	f.alive = []ari.Channel{{ID: "carrier-run-2"}}
-	f.amu.Unlock()
-	leg := f.lastLeg()
-	stop = run()
-	waitFor(t, "the lost ringing leg to be released", func() bool { return f.contains("hangup " + leg + " normal") || f.contains("hangup "+leg+" no_answer") })
-	f.amu.Lock()
-	f.alive = nil
-	f.amu.Unlock()
-	stop()
-	waitFor(t, "the lease to be given back", func() bool { return !e.Mini.Exists("cc:lease:ast1") })
-	stop = run()
+	o2 := e.NewOrg("1001")
+	callFrom("carrier-run-2", o2.DID)
+	restart(ari.Channel{ID: "carrier-run-2"})
+	waitFor(t, "the caller to hear nobody answers", func() bool { return f.contains("play carrier-run-2 sound:vm-nobodyavail") })
+	f.events <- ari.Event{Type: "ChannelDestroyed", Channel: &ari.Channel{ID: "carrier-run-2"}, Cause: 16}
+	waitFor(t, "the restored call to end when the caller hangs up", ended(o2.ID, "no_answer"))
+
+	o3 := e.NewOrg("1001")
+	callFrom("carrier-run-3", o3.DID)
+	restart()
 	defer stop()
-	waitFor(t, "the vanished call to end", func() bool {
-		var n int
-		_ = e.St.Owner.QueryRow(context.Background(), `select count(*) from cc.calls where org_id = $1 and result = 'lost'`, o.ID).Scan(&n)
-		return n == 1
-	})
+	waitFor(t, "the vanished call to end", ended(o3.ID, "lost"))
 }

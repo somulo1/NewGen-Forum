@@ -41,15 +41,15 @@ type Session struct {
 }
 
 type Reset struct {
-	ID                             uuid.UUID
-	Account                        *uuid.UUID
-	EmailIdx                       []byte
-	Stage                          string
-	OTPHash                        []byte
-	OTPExpires                     time.Time
-	OTPTries, QuizTries, LinkTries int
-	LinkHash, LinkOTPHash          []byte
-	LinkExpires                    *time.Time
+	ID                  uuid.UUID
+	Account             *uuid.UUID
+	EmailIdx            []byte
+	Stage               string
+	OTPHash             []byte
+	OTPExpires          time.Time
+	OTPTries, QuizTries int
+	LinkHash            []byte
+	LinkExpires         *time.Time
 }
 
 const accountCols = `id, email_idx, email_enc, mfa_secret_enc, display_name, pass_hash, status, mfa_enabled, failed_attempts, locked_until, password_changed_at, must_change`

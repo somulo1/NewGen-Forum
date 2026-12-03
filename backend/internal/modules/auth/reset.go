@@ -20,10 +20,15 @@ import (
 // Password recovery. Five steps, and nothing in any response tells an outsider whether an account exists:
 //  1. start     email in -> a code is emailed (only if the account exists); the reply is the same either way
 //  2. code      the emailed 6-digit code (10 minutes, 5 tries)
-//  3. quiz      the three security questions; all must be right (3 tries)
-//  4. link      a single-use link and a second code are emailed (30 minutes); while it is still live, resending it replaces
-//               both with a fresh pair, so an older copy of the email stops working the moment a newer one is sent
-//  5. complete  token + second code + a new password; every session is signed out
+//  3. quiz      the three security questions; all must be right (3 tries). Off for now (quizEnabled is false): every
+//               account is treated as quizNotSet, so step 2 goes straight to step 4. The check, its route and its data
+//               stay in place so this turns back on by flipping quizEnabled, with nothing else to rebuild.
+//  4. link      a single-use link is emailed (30 minutes): opening it is enough, nothing more to type; while it is still
+//               live, resending it swaps in a fresh secret, so an older copy of the email stops working the moment a
+//               newer one is sent
+//  5. complete  token + a new password; every session is signed out
+
+const quizEnabled = false
 
 var (
 	errCode = httpx.Err(400, "invalid_code", "Incorrect code.")
@@ -31,11 +36,11 @@ var (
 	errLink = httpx.Err(400, "invalid_link", "This link is no longer valid.")
 )
 
-const resetCols = `id, account_id, email_idx, stage, otp_hash, otp_expires, otp_tries, quiz_tries, link_hash, link_otp_hash, link_expires, link_tries`
+const resetCols = `id, account_id, email_idx, stage, otp_hash, otp_expires, otp_tries, quiz_tries, link_hash, link_expires`
 
 func scanReset(r pgx.Row) (Reset, error) {
 	var x Reset
-	err := r.Scan(&x.ID, &x.Account, &x.EmailIdx, &x.Stage, &x.OTPHash, &x.OTPExpires, &x.OTPTries, &x.QuizTries, &x.LinkHash, &x.LinkOTPHash, &x.LinkExpires, &x.LinkTries)
+	err := r.Scan(&x.ID, &x.Account, &x.EmailIdx, &x.Stage, &x.OTPHash, &x.OTPExpires, &x.OTPTries, &x.QuizTries, &x.LinkHash, &x.LinkExpires)
 	x.OTPExpires = x.OTPExpires.UTC()
 	if x.LinkExpires != nil {
 		t := x.LinkExpires.UTC()
@@ -45,8 +50,8 @@ func scanReset(r pgx.Row) (Reset, error) {
 }
 
 func (s *Service) saveReset(ctx context.Context, tx pgx.Tx, x Reset) error {
-	_, err := tx.Exec(ctx, `update hub.password_resets set stage=$2, otp_tries=$3, quiz_tries=$4, link_hash=$5, link_otp_hash=$6, link_expires=$7, link_tries=$8, `+integrity.Bump+` where id=$1`,
-		x.ID, x.Stage, x.OTPTries, x.QuizTries, x.LinkHash, x.LinkOTPHash, x.LinkExpires, x.LinkTries)
+	_, err := tx.Exec(ctx, `update hub.password_resets set stage=$2, otp_tries=$3, quiz_tries=$4, link_hash=$5, link_expires=$6, `+integrity.Bump+` where id=$1`,
+		x.ID, x.Stage, x.OTPTries, x.QuizTries, x.LinkHash, x.LinkExpires)
 	if err != nil {
 		return err
 	}
@@ -154,22 +159,24 @@ func (s *Service) ResetVerifyCode(ctx context.Context, id uuid.UUID, code string
 		if err := s.saveReset(ctx, tx, x); err != nil {
 			return err
 		}
-		rs, err := tx.Query(ctx, `select question from hub.security_quiz where account_id=$1 order by position`, *x.Account)
-		if err != nil {
-			return err
-		}
-		defer rs.Close()
-		for rs.Next() {
-			var q string
-			if err := rs.Scan(&q); err != nil {
+		if quizEnabled {
+			rs, err := tx.Query(ctx, `select question from hub.security_quiz where account_id=$1 order by position`, *x.Account)
+			if err != nil {
 				return err
 			}
-			qs = append(qs, q)
+			defer rs.Close()
+			for rs.Next() {
+				var q string
+				if err := rs.Scan(&q); err != nil {
+					return err
+				}
+				qs = append(qs, q)
+			}
+			if err := rs.Err(); err != nil {
+				return err
+			}
+			rs.Close()
 		}
-		if err := rs.Err(); err != nil {
-			return err
-		}
-		rs.Close()
 		if quizNotSet(qs) {
 			var e error
 			if send, e = s.issueLink(ctx, tx, x); e != nil {
@@ -252,8 +259,8 @@ func (s *Service) ResetQuiz(ctx context.Context, id uuid.UUID, answers []string)
 	return outErr
 }
 
-// ResetComplete performs step 5.
-func (s *Service) ResetComplete(ctx context.Context, token, code, newPassword string) error {
+// ResetComplete performs step 5. The link's own secret is the proof of possession; there is nothing else to check.
+func (s *Service) ResetComplete(ctx context.Context, token, newPassword string) error {
 	parts := strings.SplitN(token, ".", 2)
 	id, err := uuid.Parse(parts[0])
 	if err != nil || len(parts) != 2 {
@@ -261,6 +268,9 @@ func (s *Service) ResetComplete(ctx context.Context, token, code, newPassword st
 	}
 	if err := CheckPassword(newPassword); err != nil {
 		return err
+	}
+	if ok, _ := s.A.Limit.Allow(ctx, "reset-complete", id.String(), 10, time.Hour, true); !ok {
+		return errLocked
 	}
 	var outErr error = errLink
 	var killed []uuid.UUID
@@ -276,22 +286,8 @@ func (s *Service) ResetComplete(ctx context.Context, token, code, newPassword st
 		if x.Stage != "link" || x.LinkExpires == nil || time.Now().After(*x.LinkExpires) || x.Account == nil {
 			return nil
 		}
-		x.LinkTries++
-		okTok := crypto.Equal(x.LinkHash, hashSecret(parts[1]))
-		okCode := crypto.Equal(x.LinkOTPHash, s.codeMAC("link", id, strings.TrimSpace(code)))
-		if !okTok {
-			x.Stage = "dead" // a wrong token is not a typo: kill the link
-			return s.saveReset(ctx, tx, x)
-		}
-		if !okCode {
-			if x.LinkTries >= 5 {
-				x.Stage = "dead"
-			}
-			if err := s.saveReset(ctx, tx, x); err != nil {
-				return err
-			}
-			outErr = errCode
-			return nil
+		if !crypto.Equal(x.LinkHash, hashSecret(parts[1])) {
+			return nil // a replaced link (or a guess at a 256-bit secret) is refused without killing the current one
 		}
 		a, err := s.accountByID(ctx, tx, *x.Account, true)
 		if err != nil {
@@ -324,7 +320,7 @@ func (s *Service) ResetComplete(ctx context.Context, token, code, newPassword st
 }
 
 // ResetResendLink re-issues step 4: the token in hand must still be the live, unexpired link, which proves the caller is the
-// person that email went to. A fresh secret and code replace it and go out in a new email; the one just shown stops working.
+// person that email went to. A fresh secret replaces it and goes out in a new email; the one just shown stops working.
 func (s *Service) ResetResendLink(ctx context.Context, token string) error {
 	parts := strings.SplitN(token, ".", 2)
 	id, err := uuid.Parse(parts[0])
@@ -334,7 +330,7 @@ func (s *Service) ResetResendLink(ctx context.Context, token string) error {
 	if ok, _ := s.A.Limit.Allow(ctx, "reset-link-resend", id.String(), 5, time.Hour, true); !ok {
 		return errLocked
 	}
-	outErr := errLink
+	var outErr error = errLink
 	var send func()
 	err = s.A.DB.Tx(ctx, func(tx pgx.Tx) error {
 		x, err := scanReset(tx.QueryRow(ctx, `select `+resetCols+` from hub.password_resets where id=$1 for update`, id))
@@ -348,8 +344,7 @@ func (s *Service) ResetResendLink(ctx context.Context, token string) error {
 			return nil
 		}
 		if !crypto.Equal(x.LinkHash, hashSecret(parts[1])) {
-			x.Stage = "dead" // a wrong token is not a typo: kill the link
-			return s.saveReset(ctx, tx, x)
+			return nil // a replaced link (or a guess at a 256-bit secret) is refused without killing the current one
 		}
 		var e error
 		if send, e = s.issueLink(ctx, tx, x); e != nil {
@@ -367,13 +362,13 @@ func (s *Service) ResetResendLink(ctx context.Context, token string) error {
 	return outErr
 }
 
-// issueLink moves a reset to its last stage: the single-use link and its code are made and saved, and the email carrying them is
-// returned to be sent after the transaction commits.
+// issueLink moves a reset to its last stage: the single-use link is made and saved, and the email carrying it is returned
+// to be sent after the transaction commits.
 func (s *Service) issueLink(ctx context.Context, tx pgx.Tx, x Reset) (func(), error) {
 	id := x.ID
-	secret, code := crypto.RandomToken(32), crypto.Digits(6)
+	secret := crypto.RandomToken(32)
 	exp := app.Now().Add(30 * time.Minute)
-	x.Stage, x.LinkHash, x.LinkOTPHash, x.LinkExpires = "link", hashSecret(secret), s.codeMAC("link", id, code), &exp
+	x.Stage, x.LinkHash, x.LinkExpires = "link", hashSecret(secret), &exp
 	if err := s.saveReset(ctx, tx, x); err != nil {
 		return nil, err
 	}
@@ -388,7 +383,7 @@ func (s *Service) issueLink(ctx context.Context, tx pgx.Tx, x Reset) (func(), er
 	link := fmt.Sprintf("%s/reset-password?token=%s.%s", s.siteBase(), id, secret)
 	return func() {
 		_ = hubmail.SendCard(context.Background(), s.A.Mail, email, "Reset your Hub password", hubmail.Card{Accent: hubmail.Blue, Title: "Reset your password", Preheader: "Choose a new password",
-			Lead: "We got a request to reset your password. Open the link and enter the code when asked.", Rows: [][2]string{{"Your code is", code}, {"Link works", "once, for 30 minutes"}}, Action: [2]string{"Choose a new password", link}, Note: "If you did not ask for this, ignore this email. Your password stays the same."})
+			Lead: "We got a request to reset your password. Open the link below and choose a new one.", Rows: [][2]string{{"Link works", "once, for 30 minutes"}}, Action: [2]string{"Choose a new password", link}, Note: "If you did not ask for this, ignore this email. Your password stays the same."})
 	}, nil
 }
 

@@ -162,13 +162,12 @@ func (s *Service) Public(r chi.Router) {
 	r.Post("/auth/reset/complete", httpx.Wrap(func(w http.ResponseWriter, r *http.Request) error {
 		var in struct {
 			Token       string `json:"token"`
-			Code        string `json:"code"`
 			NewPassword string `json:"new_password"`
 		}
 		if err := httpx.Decode(r, &in, 4<<10); err != nil {
 			return err
 		}
-		if err := s.ResetComplete(r.Context(), in.Token, in.Code, in.NewPassword); err != nil {
+		if err := s.ResetComplete(r.Context(), in.Token, in.NewPassword); err != nil {
 			return err
 		}
 		httpx.JSON(w, 200, map[string]any{"ok": true})

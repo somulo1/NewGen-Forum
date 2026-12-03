@@ -143,3 +143,20 @@ func TestHoldAndTransfer(t *testing.T) {
 		t.Fatalf("ended: %+v", got)
 	}
 }
+
+func TestQueueOverflowsToOtherExtensions(t *testing.T) {
+	r := newRig(t)
+	o := r.e.NewOrg("1001", "1002", "1003")
+	r.e.Must(204, "PUT", "/v1/me/status", o.People["1001"].Token, map[string]any{"status": "away"})
+	r.e.Must(204, "PUT", "/v1/me/status", o.People["1003"].Token, map[string]any{"status": "away"})
+	r.queue(t, o, map[string]any{"name": "Sales", "max_wait_sec": 30, "members": []string{o.People["1001"].ExtID},
+		"overflow": map[string]any{"action": "extensions", "targets": []string{o.People["1002"].ExtID, o.People["1003"].ExtID}}})
+	r.start("inbound", &ari.Channel{ID: "ov-1", Vars: map[string]string{"HUB_DID": o.DID}})
+	if len(r.ari.legs) != 0 {
+		t.Fatal("the only member is away")
+	}
+	r.e.Now = r.e.Now.Add(time.Minute)
+	r.e.Engine.Tick(r.ctx, "ast1")
+	r.rang(t, o, "1002", r.newLegs(0))
+	r.ari.has(t, "moh ov-1 false")
+}

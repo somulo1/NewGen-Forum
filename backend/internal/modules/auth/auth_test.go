@@ -194,22 +194,33 @@ func TestPasswordResetFlow(t *testing.T) {
 	// 4. the link email
 	body := e.last(email)
 	token := tokRe.FindStringSubmatch(body)
-	code2 := codeRe.FindString(strings.ReplaceAll(body, token[1], ""))
-	if token == nil || code2 == "" {
+	if token == nil {
 		t.Fatalf("link email incomplete: %q", body)
 	}
-	// 5. wrong code does not use up the link; weak password refused; then success
-	if c, _ := e.do("POST", "/auth/reset/complete", map[string]any{"token": token[1], "code": "111111", "new_password": "NewPassw0rd1"}, ""); c != 400 {
-		t.Fatalf("wrong second code: %d", c)
+	// 4b. resending it kills the one just shown and emails a fresh one
+	if c, _ := e.do("POST", "/auth/reset/link/resend", map[string]any{"token": token[1]}, ""); c != 200 {
+		t.Fatalf("resend link: %d", c)
 	}
-	if c, _ := e.do("POST", "/auth/reset/complete", map[string]any{"token": token[1], "code": code2, "new_password": "weak"}, ""); c != 400 {
+	if c, _ := e.do("POST", "/auth/reset/complete", map[string]any{"token": token[1], "new_password": "NewPassw0rd1"}, ""); c != 400 {
+		t.Fatalf("link survived its own resend: %d", c)
+	}
+	var token2 []string
+	for i := 0; i < 200 && (token2 == nil || token2[1] == token[1]); i++ { // the email is sent after the reply
+		time.Sleep(10 * time.Millisecond)
+		token2 = tokRe.FindStringSubmatch(e.last(email))
+	}
+	if token2 == nil || token2[1] == token[1] {
+		t.Fatal("no fresh link was emailed")
+	}
+	// 5. weak password refused; then success
+	if c, _ := e.do("POST", "/auth/reset/complete", map[string]any{"token": token2[1], "new_password": "weak"}, ""); c != 400 {
 		t.Fatalf("weak new password: %d", c)
 	}
-	if c, b := e.do("POST", "/auth/reset/complete", map[string]any{"token": token[1], "code": code2, "new_password": "NewPassw0rd1"}, ""); c != 200 {
+	if c, b := e.do("POST", "/auth/reset/complete", map[string]any{"token": token2[1], "new_password": "NewPassw0rd1"}, ""); c != 200 {
 		t.Fatalf("complete: %d %v", c, b)
 	}
 	// the link works once only
-	if c, _ := e.do("POST", "/auth/reset/complete", map[string]any{"token": token[1], "code": code2, "new_password": "Another1Pass"}, ""); c != 400 {
+	if c, _ := e.do("POST", "/auth/reset/complete", map[string]any{"token": token2[1], "new_password": "Another1Pass"}, ""); c != 400 {
 		t.Fatalf("link reused: %d", c)
 	}
 	// sessions were signed out, old password is dead, new one works
