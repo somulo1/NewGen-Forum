@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -92,6 +93,7 @@ type Decision struct {
 	RingSec int
 	Closed  bool
 	Queue   *Queue // the caller waits in this queue instead of ringing Ring
+	Checked bool   // the call verified the number (it came through the organisation's own trunk): thank the caller and hang up
 }
 
 type Router struct {
@@ -102,19 +104,31 @@ type Router struct {
 
 var ErrUnknownNumber = errors.New("routing: number not in service")
 
-// Decide reads the number's route and returns whom to ring now.
-func (rt *Router) Decide(ctx context.Context, did string) (*Decision, error) {
+// OrgTrunk says an Asterisk endpoint is one of the organisations' own trunks.
+func OrgTrunk(endpoint string) bool { return strings.HasPrefix(endpoint, "org-") }
+
+// Decide reads the number's route and returns whom to ring now. via is the Asterisk endpoint the call came in on: a number
+// on an organisation's own trunk is only reached through that trunk, and platform numbers never through an organisation's.
+func (rt *Router) Decide(ctx context.Context, did, via string) (*Decision, error) {
 	var org, didID uuid.UUID
 	var hoursID *uuid.UUID
 	var raw []byte
-	var slug, tz, status string
-	err := rt.St.App.QueryRow(ctx, `select org_id, did_id, route, hours_id, slug, timezone, status from cc.route_for_did($1)`, did).
-		Scan(&org, &didID, &raw, &hoursID, &slug, &tz, &status)
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && status != "active") {
+	var slug, tz, status, trunk string
+	var own, verified, checking bool
+	err := rt.St.App.QueryRow(ctx, `select org_id, did_id, route, hours_id, slug, timezone, status, trunk, own_trunk, verified, checking
+		from cc.route_for_did($1)`, did).Scan(&org, &didID, &raw, &hoursID, &slug, &tz, &status, &trunk, &own, &verified, &checking)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && (status != "active" || own && via != trunk || !own && OrgTrunk(via))) {
 		return nil, ErrUnknownNumber
 	}
 	if err != nil {
 		return nil, err
+	}
+	if !verified {
+		if !checking || !own {
+			return nil, ErrUnknownNumber
+		}
+		_, err := rt.St.App.Exec(ctx, `select cc.verify_number($1)`, didID)
+		return &Decision{Org: org, Slug: slug, DID: did, Checked: true}, err
 	}
 	var rt0 Route
 	if err := json.Unmarshal(raw, &rt0); err != nil || rt0.Type == "none" {

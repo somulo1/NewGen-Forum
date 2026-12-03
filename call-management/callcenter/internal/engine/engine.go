@@ -38,6 +38,7 @@ type ARI interface {
 	MOH(ctx context.Context, ch string, on bool) error
 	Join(ctx context.Context, bridge, ch string) error
 	Leave(ctx context.Context, bridge, ch string) error
+	Record(ctx context.Context, bridge, name string) error
 	Channels(ctx context.Context) ([]ari.Channel, error)
 	Events(ctx context.Context, out chan<- ari.Event) error
 }
@@ -53,7 +54,30 @@ type Engine struct {
 	Replica string
 	Now     func() time.Time
 	Ring    Ringer
+	Trunks  Provisioner
+	Rec     Recorder
 	nodes   map[string]*node
+}
+
+// Recorder takes a recording a node finished (in the background) and keeps it encrypted.
+type Recorder interface {
+	Save(src ari.Storage, name string, org, call uuid.UUID, callStarted time.Time, part, seconds int)
+}
+
+// Provisioner pushes the organisations' own trunks to a node (they live in its memory) each time a replica starts serving it.
+type Provisioner interface {
+	Sync(ctx context.Context, c ari.Configurer) error
+}
+
+// Configurers are the nodes whose PJSIP objects can be changed (every node, whichever replica serves it).
+func (e *Engine) Configurers() []ari.Configurer {
+	var out []ari.Configurer
+	for _, n := range e.nodes {
+		if c, ok := n.ari.(ari.Configurer); ok {
+			out = append(out, c)
+		}
+	}
+	return out
 }
 
 // Ringer wakes the phone of a person whose extension is ringing (a push through Hub).
@@ -124,6 +148,13 @@ func (n *node) serve(ctx context.Context) {
 	go n.relay(ctx, sub.Channel())
 	n.calls, n.byChan = map[string]*state{}, map[string]*state{}
 	n.restore(ctx)
+	if c, ok := n.ari.(ari.Configurer); ok && n.e.Trunks != nil {
+		go func() {
+			if err := n.e.Trunks.Sync(ctx, c); err != nil {
+				slog.Warn("engine: organisation trunks not all pushed", "node", n.name, "err", err)
+			}
+		}()
+	}
 	tick := time.NewTicker(leaseRenew)
 	defer tick.Stop()
 	queues := time.NewTicker(tickEvery)
@@ -191,6 +222,10 @@ func (n *node) handle(ctx context.Context, ev ari.Event) {
 	case "PlaybackFinished":
 		if ev.Playback != nil {
 			n.played(ctx, ev.Playback.ID)
+		}
+	case "RecordingFinished", "RecordingFailed":
+		if ev.Recording != nil {
+			n.recorded(ctx, ev.Recording.Name, ev.Recording.Duration, ev.Type == "RecordingFinished")
 		}
 	}
 }

@@ -366,7 +366,8 @@
     "Manage call routing",
     "Manage phone system",
     "View call reports",
-    "View call audit log"
+    "View call audit log",
+    "Play call recordings"
    ]
   }
  ],

@@ -24,6 +24,7 @@ const (
 	Routing    = "calls.routing.manage"
 	Reports    = "calls.reports"
 	AuditRead  = "calls.audit"
+	Recordings = "calls.recordings"
 	maxLife    = 10 * time.Minute
 	tokenIssue = "hub"
 	audience   = "callcenter"

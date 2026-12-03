@@ -42,6 +42,7 @@ func (n *node) connect(ctx context.Context, st *state, ch string) {
 		n.hangupAll(ctx, st, "normal")
 		return
 	}
+	n.startRecording(ctx, st)
 	for other := range st.Legs {
 		if other != ch {
 			_ = n.ari.Hangup(ctx, other, "answered_elsewhere")

@@ -188,6 +188,13 @@ type Event struct {
 	Playback   *struct {
 		ID string `json:"id"`
 	} `json:"playback"`
+	Recording *Recording `json:"recording"`
+}
+
+// Recording is a node's recording as RecordingFinished reports it.
+type Recording struct {
+	Name     string `json:"name"`
+	Duration int    `json:"duration"`
 }
 
 // Events connects the event WebSocket and delivers events until ctx ends or the connection drops (it returns the error;

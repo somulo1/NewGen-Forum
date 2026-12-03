@@ -3,6 +3,7 @@ package engine_test
 import (
 	"context"
 	"fmt"
+	"io"
 	"strings"
 	"sync"
 	"testing"
@@ -59,6 +60,26 @@ func (f *fakeARI) MOH(_ context.Context, ch string, on bool) error {
 func (f *fakeARI) Join(_ context.Context, br, ch string) error     { f.rec("join " + ch); return nil }
 func (f *fakeARI) Leave(_ context.Context, br, ch string) error    { f.rec("leave " + ch); return nil }
 func (f *fakeARI) Channels(context.Context) ([]ari.Channel, error) { return nil, nil }
+func (f *fakeARI) Record(_ context.Context, br, name string) error {
+	f.rec("record " + name)
+	return nil
+}
+func (f *fakeARI) Stored(_ context.Context, name string, w io.Writer) error {
+	_, err := w.Write([]byte("RIFF audio of " + name))
+	return err
+}
+func (f *fakeARI) DeleteStored(_ context.Context, name string) error {
+	f.rec("delete stored " + name)
+	return nil
+}
+func (f *fakeARI) PutConfig(_ context.Context, class, typ, id string, fields []ari.Field) error {
+	f.rec("put " + typ + " " + id)
+	return nil
+}
+func (f *fakeARI) DeleteConfig(_ context.Context, class, typ, id string) error {
+	f.rec("drop " + typ + " " + id)
+	return nil
+}
 func (f *fakeARI) Events(ctx context.Context, _ chan<- ari.Event) error {
 	<-ctx.Done()
 	return ctx.Err()

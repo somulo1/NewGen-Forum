@@ -49,18 +49,23 @@ func (s *Service) getOrg(w http.ResponseWriter, r *http.Request) error {
 }
 
 type orgIn struct {
-	Slug     string `json:"slug"`
-	Country  string `json:"country"`
-	Timezone string `json:"timezone"`
+	Slug          string `json:"slug"`
+	Country       string `json:"country"`
+	Timezone      string `json:"timezone"`
+	RecordCalls   bool   `json:"record_calls"`
+	RecordingDays int    `json:"recording_days"`
 }
 
 // putOrg sets up calls for the organisation, or changes its address, country or time zone. Limits (channels, minutes)
 // are the operator's and cannot be raised here.
 func (s *Service) putOrg(w http.ResponseWriter, r *http.Request) error {
 	p := auth.From(r.Context())
-	var in orgIn
+	in := orgIn{RecordingDays: 90}
 	if err := httpx.Decode(r, &in, 1<<10); err != nil {
 		return err
+	}
+	if in.RecordingDays < 1 || in.RecordingDays > 3650 {
+		return httpx.Bad("Recordings are kept 1 to 3650 days.")
 	}
 	in.Slug, in.Country = strings.ToLower(strings.TrimSpace(in.Slug)), strings.ToUpper(strings.TrimSpace(in.Country))
 	if !slugRe.MatchString(in.Slug) {
@@ -73,16 +78,18 @@ func (s *Service) putOrg(w http.ResponseWriter, r *http.Request) error {
 		return httpx.Bad("Unknown time zone.")
 	}
 	err := s.St.WithOrg(r.Context(), p.Org, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(r.Context(), `insert into cc.orgs (org_id, slug, country, timezone) values ($1, $2, $3, $4)
-			on conflict (org_id) do update set slug = excluded.slug, country = excluded.country, timezone = excluded.timezone`,
-			p.Org, in.Slug, in.Country, in.Timezone); err != nil {
+		if _, err := tx.Exec(r.Context(), `insert into cc.orgs (org_id, slug, country, timezone, record_calls, recording_days)
+			values ($1, $2, $3, $4, $5, $6) on conflict (org_id) do update set slug = excluded.slug, country = excluded.country,
+			timezone = excluded.timezone, record_calls = excluded.record_calls, recording_days = excluded.recording_days`,
+			p.Org, in.Slug, in.Country, in.Timezone, in.RecordCalls, in.RecordingDays); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(r.Context(), `insert into cc.outbound_rules (org_id) values ($1) on conflict do nothing`, p.Org); err != nil {
 			return err
 		}
 		if err := audit.Write(r.Context(), tx, audit.Entry{Org: p.Org, Actor: audit.Person(p.Person), Action: "org.set",
-			Details: map[string]any{"slug": in.Slug, "country": in.Country, "timezone": in.Timezone}}); err != nil {
+			Details: map[string]any{"slug": in.Slug, "country": in.Country, "timezone": in.Timezone, "record_calls": in.RecordCalls,
+				"recording_days": in.RecordingDays}}); err != nil {
 			return err
 		}
 		o, err := s.LoadOrg(r.Context(), tx, p.Org)

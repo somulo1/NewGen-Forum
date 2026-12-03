@@ -38,6 +38,8 @@ type Org struct {
 	ChannelLimit    int       `json:"channel_limit"`
 	DailyMinutesCap int       `json:"daily_minutes_cap"`
 	Status          string    `json:"status"`
+	RecordCalls     bool      `json:"record_calls"`
+	RecordingDays   int       `json:"recording_days"`
 }
 
 type Extension struct {
@@ -65,8 +67,9 @@ func (s *Service) Domain(slug string) string { return slug + "." + s.Cfg.SIPBase
 // LoadOrg reads the organisation's call settings (tx must be scoped to it).
 func (s *Service) LoadOrg(ctx context.Context, tx pgx.Tx, org uuid.UUID) (*Org, error) {
 	o := &Org{}
-	err := tx.QueryRow(ctx, `select org_id, slug, country, timezone, channel_limit, daily_minutes_cap, status from cc.orgs where org_id = $1`, org).
-		Scan(&o.ID, &o.Slug, &o.Country, &o.Timezone, &o.ChannelLimit, &o.DailyMinutesCap, &o.Status)
+	err := tx.QueryRow(ctx, `select org_id, slug, country, timezone, channel_limit, daily_minutes_cap, status, record_calls, recording_days
+		from cc.orgs where org_id = $1`, org).
+		Scan(&o.ID, &o.Slug, &o.Country, &o.Timezone, &o.ChannelLimit, &o.DailyMinutesCap, &o.Status, &o.RecordCalls, &o.RecordingDays)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotSetUp
 	}

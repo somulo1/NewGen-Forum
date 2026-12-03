@@ -52,6 +52,7 @@ type state struct {
 	Wrap      int             `json:"wrap,omitempty"`       // wrap-up seconds for the agent who answers (queue calls)
 	Held      bool            `json:"held,omitempty"`
 	Music     string          `json:"music,omitempty"` // the channel hearing hold music
+	RecParts  int             `json:"rec_parts,omitempty"`
 }
 
 // queued is a caller waiting in a queue, with the queue as it was when they joined.

@@ -26,12 +26,13 @@ const (
 
 // perms maps each Roles & permissions right to the permission callcenter enforces.
 var perms = map[string]string{
-	"Use phone":           "calls.use",
-	"Supervise calls":     "calls.supervise",
-	"Manage call routing": "calls.routing.manage",
-	"Manage phone system": "calls.admin",
-	"View call reports":   "calls.reports",
-	"View call audit log": "calls.audit",
+	"Use phone":            "calls.use",
+	"Supervise calls":      "calls.supervise",
+	"Manage call routing":  "calls.routing.manage",
+	"Manage phone system":  "calls.admin",
+	"View call reports":    "calls.reports",
+	"View call audit log":  "calls.audit",
+	"Play call recordings": "calls.recordings",
 }
 
 var errOff = httpx.Err(503, "pbx_off", "The phone system is not set up yet.")

@@ -11,12 +11,14 @@ import (
 
 	"callcenter/internal/auth"
 	"callcenter/internal/calls"
+	"callcenter/internal/carriers"
 	"callcenter/internal/directory"
 	"callcenter/internal/edge"
 	"callcenter/internal/httpx"
 	"callcenter/internal/live"
 	"callcenter/internal/ops"
 	"callcenter/internal/outbound"
+	"callcenter/internal/recordings"
 	"callcenter/internal/routing"
 )
 
@@ -31,6 +33,8 @@ type Deps struct {
 	Live     *live.Hub
 	Checker  *edge.Checker
 	Ops      *ops.API
+	Carriers *carriers.Service
+	Rec      *recordings.Service
 	Token    string
 	Ready    func(r *http.Request) error
 }
@@ -52,7 +56,11 @@ func Public(d Deps) http.Handler {
 		r.Post("/", httpx.Wrap(d.Outbound.Handle))
 		d.Calls.Routes(r, d.Control)
 	})
-	r.With(d.Verifier.Require(auth.Admin)).Route("/v1/admin", d.Dir.AdminRoutes)
+	r.With(d.Verifier.Require(auth.Admin)).Route("/v1/admin", func(r chi.Router) {
+		d.Dir.AdminRoutes(r)
+		d.Carriers.Routes(r)
+	})
+	r.With(d.Verifier.Require(auth.Recordings)).Route("/v1/recordings", d.Rec.Routes)
 	r.With(d.Verifier.Require(auth.Routing)).Route("/v1/routing", d.Router.AdminRoutes)
 	return r
 }

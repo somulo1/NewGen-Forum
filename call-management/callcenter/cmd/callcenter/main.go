@@ -19,6 +19,7 @@ import (
 
 	"callcenter/internal/auth"
 	"callcenter/internal/calls"
+	"callcenter/internal/carriers"
 	"callcenter/internal/config"
 	"callcenter/internal/directory"
 	"callcenter/internal/edge"
@@ -29,6 +30,7 @@ import (
 	"callcenter/internal/ops"
 	"callcenter/internal/outbound"
 	"callcenter/internal/presence"
+	"callcenter/internal/recordings"
 	"callcenter/internal/ring"
 	"callcenter/internal/routing"
 	"callcenter/internal/server"
@@ -88,12 +90,18 @@ func run() error {
 	for _, n := range cfg.Nodes {
 		eng.AddNode(n.Name, ari.New(n.URL, n.User, n.Pass, cfg.ARIApp, ariHTTP))
 	}
+	if err := os.MkdirAll(cfg.RecordingsDir, 0o700); err != nil {
+		return err
+	}
+	car := carriers.New(st, cfg.KEK, eng.Configurers)
+	rec := &recordings.Service{St: st, KEK: cfg.KEK, Dir: cfg.RecordingsDir, Now: now}
+	eng.Trunks, eng.Rec = car, rec
 
 	d := server.Deps{
 		Origins: cfg.Origins, Verifier: verifier, Dir: dir, Router: router, Calls: callStore, Control: eng, Live: hub,
 		Outbound: &outbound.Service{Dir: dir, Calls: callStore, Limits: lim, Claim: cfg.CallClaimTT},
 		Checker:  &edge.Checker{DB: st.App, BaseDomain: cfg.SIPBaseDomain, Now: now},
-		Ops:      &ops.API{St: st}, Token: cfg.InternalTk,
+		Ops:      &ops.API{St: st}, Token: cfg.InternalTk, Carriers: car, Rec: rec,
 		Ready: func(r *http.Request) error {
 			return errors.Join(st.App.Ping(r.Context()), rdb.Ping(r.Context()).Err())
 		},
@@ -101,6 +109,7 @@ func run() error {
 	go hub.Run(ctx)
 	go eng.Run(ctx)
 	go upkeep(ctx, st)
+	go rec.PurgeLoop(ctx)
 
 	public := &http.Server{Addr: cfg.HTTPAddr, Handler: server.Public(d), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 120 * time.Second}
 	private := &http.Server{Addr: cfg.InternalAddr, Handler: server.Internal(d), ReadHeaderTimeout: 5 * time.Second, TLSConfig: serverTLS}

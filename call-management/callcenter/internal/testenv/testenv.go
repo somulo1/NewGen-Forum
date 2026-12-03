@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"os"
 	"strings"
 	"testing"
@@ -23,6 +24,7 @@ import (
 
 	"callcenter/internal/auth"
 	"callcenter/internal/calls"
+	"callcenter/internal/carriers"
 	"callcenter/internal/config"
 	"callcenter/internal/directory"
 	"callcenter/internal/edge"
@@ -32,6 +34,7 @@ import (
 	"callcenter/internal/ops"
 	"callcenter/internal/outbound"
 	"callcenter/internal/presence"
+	"callcenter/internal/recordings"
 	"callcenter/internal/routing"
 	"callcenter/internal/server"
 	"callcenter/internal/store"
@@ -46,6 +49,9 @@ type Env struct {
 	Key      ed25519.PrivateKey
 	Engine   *engine.Engine
 	Calls    *calls.Store
+	Carriers *carriers.Service
+	Rec      *recordings.Service
+	Hosts    map[string][]netip.Addr // what carrier host names resolve to
 	Public   http.Handler
 	Internal http.Handler
 	Now      time.Time
@@ -78,6 +84,7 @@ func New(t *testing.T) *Env {
 		Env: "test", HubKey: pub, Origins: []string{"https://hub.test"}, InternalTk: strings.Repeat("i", 32),
 		SIPSecret: bytes.Repeat([]byte("s"), 32), SIPBaseDomain: "sip.test", SIPWSS: "wss://sip.test", SIPCredTTL: time.Hour,
 		ARIApp: "callcenter", EdgeTrunk: "kamailio", MaxDevices: 3, CallClaimTT: time.Minute,
+		KEK: bytes.Repeat([]byte("k"), 32), RecordingsDir: t.TempDir(),
 	}
 	e := &Env{T: t, Cfg: cfg, St: st, R: rdb, Mini: mini, Key: key, Now: time.Now().UTC()}
 	now := func() time.Time { return e.Now }
@@ -88,9 +95,15 @@ func New(t *testing.T) *Env {
 	dir := &directory.Service{St: st, Cfg: cfg, Edge: nopForget{}, Presence: pres, Now: now}
 	router := &routing.Router{St: st, Presence: pres, Now: now}
 	e.Engine = &engine.Engine{Cfg: cfg, St: st, Calls: e.Calls, Router: router, Dir: dir, Limits: lim, R: rdb, Replica: "test", Now: now}
+	e.Carriers = carriers.New(st, cfg.KEK, e.Engine.Configurers)
+	e.Hosts = map[string][]netip.Addr{"sip.carrier.example": {netip.MustParseAddr("203.0.113.10")}, "inside.example": {netip.MustParseAddr("10.0.0.5")}}
+	e.Carriers.Resolve = func(_ context.Context, host string) ([]netip.Addr, error) { return e.Hosts[host], nil }
+	e.Rec = &recordings.Service{St: st, KEK: cfg.KEK, Dir: cfg.RecordingsDir, Now: now}
+	e.Engine.Trunks, e.Engine.Rec = e.Carriers, e.Rec
 	d := server.Deps{Origins: cfg.Origins, Verifier: auth.NewVerifier(pub), Dir: dir, Router: router, Calls: e.Calls, Control: e.Engine,
 		Live: hub, Outbound: &outbound.Service{Dir: dir, Calls: e.Calls, Limits: lim, Claim: cfg.CallClaimTT},
 		Checker: &edge.Checker{DB: st.App, BaseDomain: cfg.SIPBaseDomain, Now: now}, Ops: &ops.API{St: st}, Token: cfg.InternalTk,
+		Carriers: e.Carriers, Rec: e.Rec,
 		Ready: func(*http.Request) error { return nil }}
 	e.Public, e.Internal = server.Public(d), server.Internal(d)
 	return e

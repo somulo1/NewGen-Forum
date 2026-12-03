@@ -1217,7 +1217,7 @@
  },
  "POST /v1/pbx/token": {
   "summary": "Get a pass for the call management service",
-  "description": "Issues a 5-minute pass, signed with Hub's Ed25519 key, that the phone system (call management service) accepts on its own API. It names the person, the organization and the phone-system permissions the person's role holds (calls.use, calls.supervise, calls.routing.manage, calls.admin, calls.reports, calls.audit). Ask again before it expires.",
+  "description": "Issues a 5-minute pass, signed with Hub's Ed25519 key, that the phone system (call management service) accepts on its own API. It names the person, the organization and the phone-system permissions the person's role holds (calls.use, calls.supervise, calls.routing.manage, calls.admin, calls.reports, calls.audit, calls.recordings). Ask again before it expires.",
   "access": "a role with Calls management: Use phone, while the organization has the Calls management widget switched on",
   "status": 200,
   "response": {

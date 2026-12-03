@@ -45,7 +45,7 @@ func (a *API) putTrunk(w http.ResponseWriter, r *http.Request) error {
 	}
 	var id uuid.UUID
 	err := a.St.Owner.QueryRow(r.Context(), `insert into cc.trunks (name, endpoint, priority, active) values ($1, $2, $3, $4)
-		on conflict (name) do update set endpoint = excluded.endpoint, priority = excluded.priority, active = excluded.active
+		on conflict (name) where org_id is null do update set endpoint = excluded.endpoint, priority = excluded.priority, active = excluded.active
 		returning id`, name, in.Endpoint, in.Priority, in.Active).Scan(&id)
 	if err == nil {
 		httpx.JSON(w, 200, map[string]any{"id": id})
@@ -71,7 +71,7 @@ func (a *API) putNumber(w http.ResponseWriter, r *http.Request) error {
 		var trunk *uuid.UUID
 		if in.Trunk != "" {
 			var t uuid.UUID
-			if err := tx.QueryRow(r.Context(), `select id from cc.trunks where name = $1`, in.Trunk).Scan(&t); err != nil {
+			if err := tx.QueryRow(r.Context(), `select id from cc.trunks where name = $1 and org_id is null`, in.Trunk).Scan(&t); err != nil {
 				if errors.Is(err, pgx.ErrNoRows) {
 					return httpx.Bad("Unknown trunk.")
 				}
@@ -81,8 +81,8 @@ func (a *API) putNumber(w http.ResponseWriter, r *http.Request) error {
 		}
 		var id uuid.UUID
 		// a number changing hands loses its route and opening hours
-		if err := tx.QueryRow(r.Context(), `insert into cc.dids (e164, org_id, trunk_id, label) values ($1, $2, $3, $4)
-			on conflict (e164) do update set trunk_id = excluded.trunk_id, label = excluded.label,
+		if err := tx.QueryRow(r.Context(), `insert into cc.dids (e164, org_id, trunk_id, label, verified_at) values ($1, $2, $3, $4, now())
+			on conflict (e164) do update set trunk_id = excluded.trunk_id, label = excluded.label, verified_at = now(),
 			  route = case when cc.dids.org_id is distinct from excluded.org_id then '{"type": "none"}' else cc.dids.route end,
 			  hours_id = case when cc.dids.org_id is distinct from excluded.org_id then null else cc.dids.hours_id end,
 			  org_id = excluded.org_id

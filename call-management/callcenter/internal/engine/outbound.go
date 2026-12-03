@@ -90,12 +90,16 @@ func (n *node) nextTrunk(ctx context.Context, st *state) bool {
 	return false
 }
 
-// trunks lists active trunks, the caller ID's own trunk first, then by priority.
+// trunks lists the active trunks that may carry the caller ID: a number the organisation holds at its own carrier goes out
+// only through its own trunks, a platform number only through the platform's. The number's own trunk is tried first.
 func (n *node) trunks(ctx context.Context, c *calls.Call) ([]trunk, error) {
 	var out []trunk
 	err := n.e.St.WithOrg(ctx, c.Org, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `select t.id, t.endpoint from cc.trunks t where t.active
-			order by (t.id = (select trunk_id from cc.dids where e164 = $1)) desc nulls last, t.priority, t.name`, c.CallerID)
+		rows, err := tx.Query(ctx, `with cid as (select d.trunk_id, t.org_id is not null as own from cc.dids d
+				left join cc.trunks t on t.id = d.trunk_id where d.e164 = $1)
+			select t.id, t.endpoint from cc.trunks t
+			where t.active and (t.org_id is not null) = coalesce((select own from cid), false)
+			order by (t.id = (select trunk_id from cid)) desc nulls last, t.priority, t.name`, c.CallerID)
 		if err != nil {
 			return err
 		}

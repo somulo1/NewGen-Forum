@@ -17,15 +17,16 @@ import (
 )
 
 const (
-	soundClosed  = "sound:vm-nobodyavail" // replaced by the organisation's own recordings in phase 3
-	soundNoAgent = "sound:vm-nobodyavail"
+	soundClosed   = "sound:vm-nobodyavail" // replaced by the organisation's own recordings in phase 3
+	soundNoAgent  = "sound:vm-nobodyavail"
+	soundVerified = "sound:auth-thankyou"
 )
 
 // inbound: a carrier delivered a call to one of our numbers. Ring every available extension the route names, on all of
 // their devices, and join the caller to whoever answers first.
 func (n *node) inbound(ctx context.Context, a *ari.Channel) {
 	did := a.Vars["HUB_DID"]
-	d, err := n.e.Router.Decide(ctx, did)
+	d, err := n.e.Router.Decide(ctx, did, a.Vars["HUB_TRUNK"])
 	if errors.Is(err, routing.ErrUnknownNumber) {
 		_ = n.ari.Hangup(ctx, a.ID, "unallocated")
 		return
@@ -50,6 +51,11 @@ func (n *node) inbound(ctx context.Context, a *ari.Channel) {
 	}
 	n.track(st)
 	if !n.holdLine(ctx, st) {
+		return
+	}
+	if d.Checked {
+		st.Result = "number_verified"
+		n.announce(ctx, st, soundVerified)
 		return
 	}
 	if d.Queue != nil {

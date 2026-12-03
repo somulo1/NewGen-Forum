@@ -32,7 +32,7 @@ type Service struct {
 
 type request struct {
 	To string     `json:"to"`
-	As *uuid.UUID `json:"as"` // caller ID: one of the organisation's numbers (default: the person's direct line, else the first)
+	As *uuid.UUID `json:"as"` // caller ID: one of the organisation's verified numbers (default: the person's direct line, else the first)
 }
 
 type rules struct {
@@ -109,11 +109,14 @@ func pickCallerID(ctx context.Context, tx pgx.Tx, as *uuid.UUID, ext *directory.
 	var err error
 	switch {
 	case as != nil:
-		err = tx.QueryRow(ctx, `select e164 from cc.dids where id = $1`, *as).Scan(&e164)
+		err = tx.QueryRow(ctx, `select e164 from cc.dids where id = $1 and verified_at is not null`, *as).Scan(&e164)
 	case ext.DirectDID != nil:
-		err = tx.QueryRow(ctx, `select e164 from cc.dids where id = $1`, *ext.DirectDID).Scan(&e164)
+		err = tx.QueryRow(ctx, `select e164 from cc.dids where id = $1 and verified_at is not null`, *ext.DirectDID).Scan(&e164)
 	default:
-		err = tx.QueryRow(ctx, `select e164 from cc.dids order by created_at limit 1`).Scan(&e164)
+		err = tx.QueryRow(ctx, `select e164 from cc.dids where verified_at is not null order by created_at limit 1`).Scan(&e164)
+	}
+	if err == pgx.ErrNoRows && as != nil {
+		return "", httpx.Bad("That number is not one of your organisation's verified numbers.")
 	}
 	if err == pgx.ErrNoRows {
 		return "", httpx.Err(409, "no_caller_id", "Your organisation has no phone number to call out from yet.")
