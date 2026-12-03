@@ -1,10 +1,10 @@
-<!-- Calls management: the customer phone system (softphone, call history, customer messaging, voicemail, queue monitoring).
+<!-- Call center: the customer phone system (softphone, call history, customer messaging, voicemail, queue monitoring).
      Front end only for now: calls are simulated in logic/pbx/store.js until the PBX is connected. -->
 <template>
 <div :class="['pbx', { 'has-side': pbx.call && !callFull }]" :style="pbx.call && !callFull ? { '--pbx-side': callW + 'px', '--pbx-top': topPx + 'px' } : null">
   <div class="pbx-top">
   <header class="pbx-head">
-    <h1>Calls management</h1>
+    <h1>Call center</h1>
     <button v-if="!pbx.live" type="button" class="pbx-btn ghost small" @click="simOpen = true" title="Hear what customers hear when they call, then take the call">Call in as a customer</button>
     <span v-if="!pbx.live" class="pbx-demo" title="Calls, sounds and data are samples until the phone system is connected">Sample mode</span>
     <span v-else :class="['pbx-demo', 'pbx-line', pbx.line]" :title="pbx.line === 'online' ? 'This browser rings for your extension' : 'This browser is not signed in to your extension'">Ext {{ pbx.live.extension }} · {{ pbx.line === 'online' ? 'Online' : 'Offline' }}</span>
@@ -17,7 +17,7 @@
       </select>
     </label>
   </header>
-  <nav class="pbx-tabs" role="tablist" aria-label="Calls management">
+  <nav class="pbx-tabs" role="tablist" aria-label="Call center">
     <button v-for="t in tabs" :key="t.k" type="button" role="tab" :aria-selected="tab === t.k" :class="{ on: tab === t.k }" @click="tab = t.k">{{ t.l }}<span v-if="t.n" class="pbx-count">{{ t.n }}</span></button>
   </nav>
   </div>
@@ -188,6 +188,7 @@
   <PbxRecordings v-if="tab === 'recordings'" />
   <PbxCampaigns v-if="tab === 'campaigns'" />
   <PbxReports v-if="tab === 'reports'" />
+  <PbxExtensions v-if="tab === 'extensions'" />
   <PbxRouting v-if="tab === 'routing'" />
 
   <!-- settings -->
@@ -321,7 +322,7 @@ export default {
       const missed = this.pbx.history.filter((h) => /Missed/.test(h.result) && Date.now() - h.at < 86400000).length;
       return [{ k: 'history', l: 'Call history', n: missed }, { k: 'contacts', l: 'Contacts' }, { k: 'messages', l: 'Messages', n: this.pbx.threads.reduce((a, t) => a + t.unread, 0) },
         { k: 'voicemail', l: 'Voicemail', n: this.pbx.voicemail.filter((v) => !v.heard).length }, { k: 'recordings', l: 'Recordings' }, { k: 'campaigns', l: 'Campaigns' },
-        { k: 'monitor', l: 'Monitoring', n: this.pbx.alerts.length }, { k: 'reports', l: 'Reports' }, { k: 'routing', l: 'Routing', n: this.pbx.callbacks.filter((c) => c.status === 'Waiting').length }, { k: 'settings', l: 'Settings' }];
+        { k: 'monitor', l: 'Monitoring', n: this.pbx.alerts.length }, { k: 'reports', l: 'Reports' }, { k: 'routing', l: 'Routing', n: this.pbx.callbacks.filter((c) => c.status === 'Waiting').length }, { k: 'extensions', l: 'Extensions' }, { k: 'settings', l: 'Settings' }];
     },
     controls() {
       const c = this.pbx.call; if (!c) return [];
@@ -454,7 +455,7 @@ export default {
 </script>
 
 <style>
-/* pbx- classes are shared by the Calls management tabs (components/pbx) */
+/* pbx- classes are shared by the Call center tabs (components/pbx) */
 .pbx { display: flex; flex-direction: column; gap: 16px; max-width: 1280px; }
 .pbx h1 { margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 24px; }
 .pbx h2 { margin: 0 0 10px; font-size: 15px; }

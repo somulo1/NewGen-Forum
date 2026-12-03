@@ -1,0 +1,44 @@
+# Local telephony for development: Kamailio (browsers over ws://127.0.0.1:5066), rtpengine (WebRTC media) and one Asterisk
+# node (ARI on 127.0.0.1:8088). Host networking keeps SIP and audio addresses simple; nothing here is for a server.
+# ./dev.sh starts it; by hand: MEDIA_IP=<this machine's LAN address> docker compose up --build
+name: hub-telephony
+services:
+  rtpengine:
+    build: { context: ., dockerfile: Dockerfile.edge }
+    image: hub-dev-edge
+    network_mode: host
+    command: rtpengine --foreground --log-stderr --table=-1 --interface=${MEDIA_IP:?set MEDIA_IP} --listen-ng=127.0.0.1:2223
+      --port-min=30000 --port-max=30200
+    restart: unless-stopped
+
+  kamailio:
+    image: hub-dev-edge
+    depends_on: [rtpengine]
+    network_mode: host
+    environment:
+      CC_SIP_SECRET: ${CC_SIP_SECRET:?}
+      CC_INTERNAL_TOKEN: ${CC_INTERNAL_TOKEN:?}
+      CALLCENTER_URL: ${CALLCENTER_URL:-http://127.0.0.1:8096}
+      RTPENGINES: udp:127.0.0.1:2223
+    volumes:
+      - ../kamailio/kamailio.cfg:/etc/kamailio/kamailio.cfg:ro
+      - ./kamailio/address.list:/etc/kamailio/address.list:ro
+      - ./kamailio/dispatcher.list:/etc/kamailio/dispatcher.list:ro
+    command: kamailio -DD -E -A DEV -f /etc/kamailio/kamailio.cfg
+    restart: unless-stopped
+
+  asterisk:
+    image: andrius/asterisk:22.11.0_debian-trixie
+    network_mode: host
+    environment:
+      ARI_PASSWORD: ${ARI_PASSWORD:?}
+    volumes:
+      - ../asterisk/ari.conf:/tmp/ari.conf:ro
+      - ../asterisk/extensions.conf:/etc/asterisk/extensions.conf:ro
+      - ../asterisk/sorcery.conf:/etc/asterisk/sorcery.conf:ro
+      - ../asterisk/modules.conf:/etc/asterisk/modules.conf:ro
+      - ./asterisk/pjsip.conf:/etc/asterisk/pjsip.conf:ro
+      - ./asterisk/http.conf:/etc/asterisk/http.conf:ro
+    entrypoint: ["/bin/sh", "-c"]
+    command: ['sed "s|\$${ARI_PASSWORD}|$$ARI_PASSWORD|" /tmp/ari.conf > /etc/asterisk/ari.conf && exec asterisk -f -vvv']
+    restart: unless-stopped

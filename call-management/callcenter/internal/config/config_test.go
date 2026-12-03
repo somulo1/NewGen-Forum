@@ -42,6 +42,7 @@ func TestLoadRejectsMissingAndBadSettings(t *testing.T) {
 		"CC_ARI_NODES":      {"CC_ARI_NODES": "a|ftp://x|ari|0123456789abcdef"},
 		"each node":         {"CC_ARI_NODES": "a|http://x|ari|short"},
 		"wss://":            {"CC_SIP_WSS_URL": "ws://sip.example"},
+		"only in":           {"CC_SIP_WSS_URL": "http://127.0.0.1:5066"},
 		"CC_HUB_RING_TOKEN": {"CC_HUB_RING_URL": "http://hub/v1/pbx/ring", "CC_HUB_RING_TOKEN": "short"},
 		"CC_INTERNAL_TOKEN": {"CC_INTERNAL_TOKEN": "short"},
 	}
@@ -66,8 +67,9 @@ func TestProductionRequiresEncryptionEverywhere(t *testing.T) {
 	t.Setenv("CC_HUB_RING_URL", "http://hub/v1/pbx/ring")
 	t.Setenv("CC_HUB_RING_TOKEN", strings.Repeat("r", 32))
 	t.Setenv("CC_TURN_URLS", "turns:turn.example:443")
+	t.Setenv("CC_SIP_WSS_URL", "ws://127.0.0.1:5066")
 	_, err := Load()
-	for _, want := range []string{"CC_HUB_ORIGINS", "must use https in production", "CC_TLS_CERT", "CC_KAMAILIO_RPC", "CC_HUB_RING_URL", "CC_TURN_SECRET"} {
+	for _, want := range []string{"CC_HUB_ORIGINS", "must use https in production", "CC_TLS_CERT", "CC_KAMAILIO_RPC", "CC_HUB_RING_URL", "CC_TURN_SECRET", "CC_SIP_WSS_URL"} {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("want an error about %s, got %v", want, err)
 		}

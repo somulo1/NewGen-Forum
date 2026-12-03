@@ -172,7 +172,7 @@
 
 <template v-if="w.t.pbx">
 <span style="font-size: 13px; line-height: 1.45; color: var(--k-C9D6CF,#C9D6CF)">Call customers, answer queue calls, send them messages and follow your queues.</span>
-<button @click="w.goPbx" style="height: 40px; border-radius: 10px; border: 0; background: #B8F36B; color: #0F1714; font-weight: 600; cursor: pointer">Open Calls management</button>
+<button @click="w.goPbx" style="height: 40px; border-radius: 10px; border: 0; background: #B8F36B; color: #0F1714; font-weight: 600; cursor: pointer">Open Call center</button>
 </template>
 
 <template v-if="w.t.secureshare">

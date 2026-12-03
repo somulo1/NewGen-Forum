@@ -1,4 +1,4 @@
-<!-- Calls management > Reports: calls by day and by hour, results per agent and per queue, with export (sample figures plus your own calls) -->
+<!-- Call center > Reports: calls by day and by hour, results per agent and per queue, with export (sample figures plus your own calls) -->
 <template>
 <section class="pbx-mon">
   <div class="pbx-row wrap">

@@ -1,0 +1,5 @@
+# Kamailio and rtpengine from Debian's packages, for the local telephony stack only (deploy/dev).
+FROM debian:trixie-slim
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      kamailio kamailio-autheph-modules kamailio-utils-modules kamailio-websocket-modules rtpengine-daemon \
+    && rm -rf /var/lib/apt/lists/* && mkdir -p /run/kamailio

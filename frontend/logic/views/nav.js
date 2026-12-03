@@ -8,13 +8,13 @@ export function buildNav(ctx) {
   const nav = {}, go = {}, show = {};
   const secNeeds = { meetings: 'sessions', projects: 'projects', calendar: 'calendar', comms: 'comms', structure: 'structure', orgunit: 'structure', tickets: 'tickets', files: 'files', notes: 'notes', share: 'secureshare', pbx: 'pbx' };
   const ticketDeskOk = !!has.tickets && !has.structure && (can('tickets', 'Solve') || can('tickets', 'Assign & hand over'));
-  // Calls management is a widget: it shows once the organization switches it on and the role holds "Use phone"; the server checks
+  // Call center is a widget: it shows once the organization switches it on and the role holds "Use phone"; the server checks
   // the same before it issues a phone-system pass (POST /pbx/token).
   const pbxOk = !!has.pbx;
   const secOk = (k) => (k === 'pbx' ? pbxOk : k === 'ticketdesk' ? ticketDeskOk : k === 'orgedit' ? !!this.srv && can('settings', 'Edit organization profile') : k === 'widgets' ? can('home', 'Open widgets page') : k === 'security' ? (can('security', 'View alerts') || can('security', 'View logs')) : k === 'roles' ? can('roles', 'View roles') : k === 'settings' ? can('settings', 'View settings') : !secNeeds[k] || !!has[secNeeds[k]]);
   const pending = !!this._accessPending;   // rights are still arriving: do not call a page "no access" yet
   const curSec = pending || secOk(s.section) ? s.section : 'home';
-  const labels = { pbx: 'Calls management', meetings: 'Meetings & standups', projects: 'Projects', calendar: 'Calendar', comms: 'Communications', structure: 'Organization structure', orgedit: 'Manage organization structure', orgunit: 'Organization dashboards', tickets: 'My tickets', ticketdesk: 'Ticket desk', files: 'Files', share: 'Secure share', security: 'Security & logs', roles: 'Roles & permissions', widgets: 'Widgets', settings: 'Organization settings', notes: 'Notes' };
+  const labels = { pbx: 'Call center', meetings: 'Meetings & standups', projects: 'Projects', calendar: 'Calendar', comms: 'Communications', structure: 'Organization structure', orgedit: 'Manage organization structure', orgunit: 'Organization dashboards', tickets: 'My tickets', ticketdesk: 'Ticket desk', files: 'Files', share: 'Secure share', security: 'Security & logs', roles: 'Roles & permissions', widgets: 'Widgets', settings: 'Organization settings', notes: 'Notes' };
   // Why a page can't open: its feature is not switched on (404-style), or the role lacks the right (403).
   const denied = pending || secOk(s.section) ? null : { label: labels[s.section] || 'this page', reason: secNeeds[s.section] && !has[secNeeds[s.section]] || (s.section === 'ticketdesk' && (!has.tickets || has.structure)) ? 'off' : 'rights' };
   // plain nav styles, for items built elsewhere (the dashboards of the places I belong to)

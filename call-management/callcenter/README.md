@@ -90,6 +90,9 @@ Hub also needs `HUB_PBX_URL`. Keep `ca.key` offline; delete `hub-pbx.pem` once b
 
 **Development:** `./dev.sh` at the repository root starts Postgres, Redis, Hub, the meetings service, this service (on
 `:8095`, private `:8096`) and the web app. `scripts/dev-env.sh` makes its database, roles and secrets once (`.env.dev`).
+With Docker usable by your user, it also starts `deploy/dev` (Kamailio `-A DEV`, rtpengine, one Asterisk on loopback), so
+two signed-in people (two browsers, or a normal and a private window) can call each other's extensions; `HUB_TELEPHONY=off`
+skips it.
 
 **Production**, service host (callcenter, Postgres 18, Redis, coturn):
 

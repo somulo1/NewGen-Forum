@@ -1,0 +1,2 @@
+# setid destination flags priority attrs  (set 1 = the local Asterisk)
+1 sip:127.0.0.1:5080 0 0

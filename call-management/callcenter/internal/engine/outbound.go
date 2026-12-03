@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -12,9 +13,13 @@ import (
 	"callcenter/internal/calls"
 	"callcenter/internal/edge"
 	"callcenter/internal/engine/ari"
+	"callcenter/internal/routing"
 )
 
-const trunkRingSec = 60
+const (
+	trunkRingSec    = 60
+	internalRingSec = 30
+)
 
 // outbound: a device sent an INVITE through the edge. It is connected only if it carries the id of a call the outbound
 // checks approved moments ago for this same extension and number; anything else is refused and logged.
@@ -47,6 +52,10 @@ func (n *node) outbound(ctx context.Context, a *ari.Channel) {
 		n.save(ctx, st)
 		return
 	}
+	if !strings.HasPrefix(c.To, "+") {
+		n.internal(ctx, st, id.Extension)
+		return
+	}
 	if !n.holdLine(ctx, st) {
 		return
 	}
@@ -64,6 +73,25 @@ func (n *node) outbound(ctx context.Context, a *ari.Channel) {
 	if !n.nextTrunk(ctx, st) {
 		st.Result = "failed"
 		_ = n.ari.Hangup(ctx, a.ID, "congestion")
+	}
+	if err := n.e.Calls.Update(ctx, c, "dialling", nil); err != nil {
+		slog.Error("engine: record dialling", "err", err)
+	}
+	n.save(ctx, st)
+}
+
+// internal rings a colleague's extension: no carrier, no line used. A colleague who is not available gets no call.
+func (n *node) internal(ctx context.Context, st *state, self uuid.UUID) {
+	c := st.Call
+	n.e.Dir.Presence.Claim(ctx, self, c.ID, 4*time.Hour)
+	st.Agent = &self
+	t, err := n.e.Router.ByNumber(ctx, c.Org, c.To)
+	free := err == nil && t != nil && t.Extension != self && n.e.Dir.Presence.Ready(ctx, c.Org, t.Extension)
+	_ = n.ari.Ring(ctx, st.A)
+	c.Status = calls.Ringing
+	if !free || n.ringTargets(ctx, st, st.Org.Slug, []routing.Target{*t}, internalRingSec, 1) == 0 {
+		st.Result = "busy"
+		_ = n.ari.Hangup(ctx, st.A, "busy")
 	}
 	if err := n.e.Calls.Update(ctx, c, "dialling", nil); err != nil {
 		slog.Error("engine: record dialling", "err", err)

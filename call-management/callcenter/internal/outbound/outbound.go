@@ -8,6 +8,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 
@@ -63,6 +64,14 @@ func (s *Service) Handle(w http.ResponseWriter, r *http.Request) error {
 		}
 		if !ext.Active {
 			return httpx.Err(403, "extension_off", "Your extension is switched off.")
+		}
+		if internal, err := colleague(r.Context(), tx, in.To, ext); internal || err != nil {
+			if err == nil {
+				call = &calls.Call{Org: p.Org, Direction: "out", From: ext.Number, To: in.To, CallerID: ext.Number, Extension: &ext.ID,
+					Person: &p.Person, Status: calls.Dialling}
+				err = calls.Insert(r.Context(), tx, call)
+			}
+			return err
 		}
 		to, kind, err := phone.Parse(in.To, org.Country)
 		if err != nil {
@@ -140,4 +149,19 @@ func mask(e164 string) string {
 		return "***"
 	}
 	return e164[:4] + strings.Repeat("•", len(e164)-7) + e164[len(e164)-3:]
+}
+
+var extNumber = regexp.MustCompile(`^[1-9][0-9]{1,5}$`)
+
+// colleague says whether to is another active extension of the organisation (an internal call: no carrier, no limits).
+func colleague(ctx context.Context, tx pgx.Tx, to string, own *directory.Extension) (bool, error) {
+	if !extNumber.MatchString(to) {
+		return false, nil
+	}
+	if to == own.Number {
+		return true, httpx.Bad("You cannot call your own extension.")
+	}
+	var ok bool
+	err := tx.QueryRow(ctx, `select exists (select 1 from cc.extensions where number = $1 and active)`, to).Scan(&ok)
+	return ok, err
 }

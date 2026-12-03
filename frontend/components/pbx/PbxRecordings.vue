@@ -1,4 +1,4 @@
-<!-- Calls management > Recordings: every recorded call, searchable, with playback, download and how long recordings are kept -->
+<!-- Call center > Recordings: every recorded call, searchable, with playback, download and how long recordings are kept -->
 <template>
 <section class="pbx-card">
   <div class="pbx-row wrap">

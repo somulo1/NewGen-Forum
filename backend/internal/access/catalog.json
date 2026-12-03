@@ -358,7 +358,7 @@
   },
   {
    "key": "pbx",
-   "label": "Calls management",
+   "label": "Call center",
    "tint": "#7FE0C9",
    "rights": [
     "Use phone",

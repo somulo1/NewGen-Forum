@@ -1,4 +1,4 @@
-// Calls management: the customer phone system (a softphone and call centre, in the manner of a business PBX app).
+// Call center: the customer phone system (a softphone and call centre, in the manner of a business PBX app).
 // Sample mode until live.js connects the call centre service: calls, messages, voicemail and the wallboard are simulated
 // in the browser and kept in this browser only. Once connected, `line` carries the calls and their state comes back by events.
 import { reactive } from 'vue';

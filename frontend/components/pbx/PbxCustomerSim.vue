@@ -1,4 +1,4 @@
-<!-- Calls management: "Call in as a customer". Plays exactly what a caller hears (greeting, phone menu, queue position and the care
+<!-- Call center: "Call in as a customer". Plays exactly what a caller hears (greeting, phone menu, queue position and the care
      tune) and then rings this agent's phone, so the whole journey can be checked before real customers hear it. A simulation. -->
 <template>
 <div class="hub-overlay pbx-sim-wrap" @click.self="hangUp">

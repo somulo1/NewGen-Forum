@@ -1,4 +1,4 @@
-// Calls management sounds. Ringing, ringback, connect and hang-up are the app's own call tones (logic/tones.js), so customer calls
+// Call center sounds. Ringing, ringback, connect and hang-up are the app's own call tones (logic/tones.js), so customer calls
 // sound like every other call in Hub. Key tones and the customer care tune are sampled here with the Web Audio API, and the care
 // tune's greeting is read by the browser's built-in voice: a sample until the PBX plays the real recordings to callers.
 import * as tones from '../tones.js';

@@ -1,4 +1,4 @@
-// Connects the Calls management widget to the call centre service: history, presence and call control come from the
+// Connects the Call center widget to the call centre service: history, presence and call control come from the
 // service, audio from this browser's phone. Without the service (not set up, no extension) the widget stays in sample mode.
 import { watch } from 'vue';
 import { pbx, useLine, closeCall } from './store.js';
@@ -81,18 +81,22 @@ function actions(api, phone) {
   };
 }
 
+// pbxApi is the call centre API of the signed-in account (for the admin screens); reconnectPbx picks up a new extension.
+export const pbxApi = (srv) => (link && link.srv === srv ? link.api : createApi(srv));
+export function reconnectPbx(srv) { disconnectPbx(); return connectPbx(srv); }
+
 // connectPbx is safe to call on every visit; it connects once per signed-in account.
 export async function connectPbx(srv) {
   if (!srv || typeof window === 'undefined' || (link && link.srv === srv)) return;
   if (link) disconnectPbx();
   const api = createApi(srv);
-  link = { srv, stop: [] };
+  link = { srv, api, stop: [] };
   const mine = link;
   let me;
   try { me = await api.call('GET', '/me'); } catch (e) {
     if (link !== mine) return;
     if (!e.status) link = null;   // unreachable: try again on the next visit
-    pbx.lineErr = e.status === 503 || e.status === 403 || e.status === 404 ? '' : e.message;
+    pbx.lineErr = [503, 403, 404, 409].includes(e.status) ? '' : e.message;
     return;
   }
   let phone;

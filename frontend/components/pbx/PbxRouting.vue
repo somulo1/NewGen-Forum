@@ -1,4 +1,4 @@
-<!-- Calls management > Routing: the phone menu, ring groups, opening hours and holidays, and queue callbacks (sample until the PBX is connected) -->
+<!-- Call center > Routing: the phone menu, ring groups, opening hours and holidays, and queue callbacks (sample until the PBX is connected) -->
 <template>
 <section class="pbx-flow">
   <p class="pbx-sub pbx-flow-intro">How a customer's call travels, in order. Open a step to change it; <strong>Call in as a customer</strong> (top of the page) lets you hear the result.</p>

@@ -1,0 +1,2 @@
+# grp ip mask port tag  (group 1 = the local Asterisk: the only source trusted to ring devices; its port tells it apart from browsers)
+1 127.0.0.1 32 5080

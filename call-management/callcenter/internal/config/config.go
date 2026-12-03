@@ -117,8 +117,8 @@ func (c *Config) check() []error {
 	if c.HubRingURL != "" && len(c.HubRingToken) < 32 {
 		errs = append(errs, errors.New("CC_HUB_RING_TOKEN (32+ chars) is required with CC_HUB_RING_URL"))
 	}
-	if !strings.HasPrefix(c.SIPWSS, "wss://") {
-		errs = append(errs, errors.New("CC_SIP_WSS_URL must be wss://"))
+	if !strings.HasPrefix(c.SIPWSS, "wss://") && (c.Prod() || !strings.HasPrefix(c.SIPWSS, "ws://127.0.0.1:")) {
+		errs = append(errs, errors.New("CC_SIP_WSS_URL must be wss:// (ws://127.0.0.1 only in development)"))
 	}
 	if c.Prod() {
 		if len(c.Origins) == 0 {

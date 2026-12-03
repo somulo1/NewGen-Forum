@@ -1,4 +1,4 @@
-<!-- Calls management > Campaigns: lists of customers to call, dialled one after another with retry rules, and the do-not-call list -->
+<!-- Call center > Campaigns: lists of customers to call, dialled one after another with retry rules, and the do-not-call list -->
 <template>
 <section class="pbx-mon">
   <div v-for="k in pbx.campaigns" :key="k.id" class="pbx-card">

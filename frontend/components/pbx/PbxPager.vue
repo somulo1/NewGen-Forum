@@ -1,4 +1,4 @@
-<!-- Page buttons under a Calls management table: Previous, "11–20 of 54", Next. Hidden when everything fits on one page. -->
+<!-- Page buttons under a Call center table: Previous, "11–20 of 54", Next. Hidden when everything fits on one page. -->
 <template>
 <nav v-if="total > size" class="pbx-pager" aria-label="Pages">
   <span class="pbx-sub">{{ from }}–{{ to }} of {{ total }}</span>
