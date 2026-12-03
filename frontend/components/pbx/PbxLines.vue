@@ -125,5 +125,5 @@ export default {
 .ln-form .ln-check { display: flex; align-items: center; gap: 8px; min-height: 38px; }
 .ln-wide { grid-column: 1 / -1; }
 .ln-act { display: flex; gap: 6px; }
-.danger { color: #FF8A80; }
+.danger { color: var(--k-FF9B8A,#FF9B8A); }
 </style>

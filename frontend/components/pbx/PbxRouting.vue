@@ -107,7 +107,7 @@
 .pbx-step.open { border-color: var(--k-3A5446,#3A5446); }
 .pbx-step-head { width: 100%; display: flex; align-items: center; gap: 12px; padding: 10px 14px; border: 0; background: transparent; color: inherit; cursor: pointer; text-align: left; font: inherit; }
 .pbx-step-head .grow { display: flex; flex-direction: column; min-width: 0; }
-.pbx-step-n { width: 26px; height: 26px; flex: none; border-radius: 50%; background: var(--k-22302A,#22302A); color: #B8F36B; font-weight: 700; font-size: 13px; display: flex; align-items: center; justify-content: center; }
+.pbx-step-n { width: 26px; height: 26px; flex: none; border-radius: 50%; background: var(--k-22302A,#22302A); color: var(--k-B8F36B,#B8F36B); font-weight: 700; font-size: 13px; display: flex; align-items: center; justify-content: center; }
 .pbx-step-body { display: flex; flex-direction: column; gap: 10px; padding: 0 14px 14px 52px; }
 @media (max-width: 600px) { .pbx-step-body { padding-left: 14px; } }
 .clip-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

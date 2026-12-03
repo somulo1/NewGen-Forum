@@ -122,5 +122,5 @@ export default {
 .ext-form.row h2, .ext-form.row .pbx-err { grid-column: 1 / -1; }
 .ext-form label { display: grid; gap: 4px; font-size: 13px; color: var(--k-9DB0A6, #9DB0A6); }
 .ext-form input, .ext-form select { min-height: 38px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--k-24322C, #24322C); background: transparent; color: inherit; }
-.danger { color: #FF8A80; }
+.danger { color: var(--k-FF9B8A,#FF9B8A); }
 </style>
