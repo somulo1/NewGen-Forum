@@ -7,10 +7,10 @@ const STATUS = { waiting: 'Waiting', called: 'Called', dropped: 'Dropped' };
 
 export async function loadInbox(api) {
   const [vm, cb] = await Promise.all([api.call('GET', '/voicemail'), api.call('GET', '/callbacks')]);
-  pbx.voicemail = (vm.voicemail || []).map((v) => ({ id: v.id, number: v.from, customerId: null, box: v.box, at: Date.parse(v.created_at),
-    duration: v.duration_ms, heard: !!v.heard_at, transcript: '', live: true }));
-  pbx.callbacks = (cb.callbacks || []).map((c) => ({ id: c.id, number: c.number, customerId: null, queue: c.queue, askedAt: Date.parse(c.created_at),
-    status: STATUS[c.status] || c.status, live: true }));
+  pbx.voicemail = (vm.voicemail || []).map((v) => ({ id: v.id, number: v.from, box: v.box, at: Date.parse(v.created_at),
+    duration: v.duration_ms, heard: !!v.heard_at }));
+  pbx.callbacks = (cb.callbacks || []).map((c) => ({ id: c.id, number: c.number, queue: c.queue, askedAt: Date.parse(c.created_at),
+    status: STATUS[c.status] || c.status }));
 }
 
 export async function playBlob(api, path) {

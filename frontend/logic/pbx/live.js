@@ -7,7 +7,7 @@ import { startPhone } from './phone.js';
 import * as snd from './sounds.js';
 import { loadInbox } from './inbox.js';
 
-const TO_SERVER = { Available: 'available', Away: 'away', Lunch: 'away', Busy: 'away', 'Do not disturb': 'dnd', 'Off work': 'dnd' };
+const TO_SERVER = { Available: 'available', Away: 'away', 'Do not disturb': 'dnd' };
 const FROM_SERVER = { available: 'Available', away: 'Away', dnd: 'Do not disturb' };
 const RESULTS = { answered: 'Answered', no_answer: 'No answer', failed: 'Failed', cancelled: 'Cancelled', missed: 'Missed', abandoned: 'Missed (caller hung up)',
   queue_full: 'Missed (queue full)', queue_timeout: 'Missed (waited too long)', no_agents: 'Missed (nobody free)', closed: 'Missed (closed)',
@@ -24,8 +24,8 @@ function resultOf(c) {
 
 function rowOf(c) {
   const inbound = c.direction === 'in';
-  return { id: c.id, dir: inbound ? 'in' : 'out', customerId: null, number: inbound ? c.from : c.to, result: resultOf(c), duration: c.talk_ms || 0,
-    disposition: '', at: Date.parse(c.started_at), recorded: false, note: '', agent: 'You', path: (c.journey || []).join(' → ') };
+  return { id: c.id, dir: inbound ? 'in' : 'out', number: inbound ? c.from : c.to, result: resultOf(c), duration: c.talk_ms || 0,
+    at: Date.parse(c.started_at), note: '', path: (c.journey || []).join(' → ') };
 }
 
 const STATES = { dialling: 'Dialling', connecting: 'Dialling', ringing: 'Ringing', talking: 'Talking' };
@@ -61,8 +61,7 @@ function actions(api, phone) {
       if (pbx.call) return 'Finish the current call first.';
       try {
         const ok = await phone.dial(number);
-        pbx.call = { id: ok.call_id, dir: 'out', number: ok.to, customerId: null, state: 'Dialling', startedAt: Date.now(), answeredAt: null, muted: false, onHold: false,
-          recording: false, dtmf: '', note: '', conference: [], transferTo: '', transferMode: null, queue: '', callerId: ok.caller_id };
+        pbx.call = { id: ok.call_id, dir: 'out', number: ok.to, state: 'Dialling', startedAt: Date.now(), answeredAt: null, muted: false, onHold: false, dtmf: '', note: '', callerId: ok.caller_id };
         return '';
       } catch (e) { return e.message; }
     },
@@ -70,8 +69,7 @@ function actions(api, phone) {
       const inc = pbx.incoming; if (!inc) return;
       snd.stopRing();
       phone.answer();
-      pbx.call = { id: inc.callId, dir: 'in', number: inc.number, customerId: null, state: 'Talking', startedAt: inc.at, answeredAt: Date.now(), muted: false, onHold: false,
-        recording: false, dtmf: '', note: '', conference: [], transferTo: '', transferMode: null, queue: inc.queue };
+      pbx.call = { id: inc.callId, dir: 'in', number: inc.number, state: 'Talking', startedAt: inc.at, answeredAt: Date.now(), muted: false, onHold: false, dtmf: '', note: '' };
       pbx.incoming = null;
     },
     decline() { snd.stopRing(); phone.decline(); pbx.incoming = null; },
@@ -100,13 +98,14 @@ export async function connectPbx(srv) {
   try { me = await api.call('GET', '/me'); } catch (e) {
     if (link !== mine) return;
     if (!e.status) link = null;   // unreachable: try again on the next visit
-    pbx.lineErr = [503, 403, 404, 409].includes(e.status) ? '' : e.message;
+    pbx.status = !e.status ? 'offline' : [503, 403, 404, 409].includes(e.status) ? 'unavailable' : 'offline';
+    pbx.lineErr = pbx.status === 'offline' && e.status ? e.message : '';
     return;
   }
   let phone;
   try {
     phone = await startPhone(api, srv.session.account, {
-      incoming(i) { snd.startRing(); pbx.incoming = { callId: i.call, number: i.number, customerId: null, queue: '', at: Date.now(), waited: 0 }; },
+      incoming(i) { snd.startRing(); pbx.incoming = { callId: i.call, number: i.number, at: Date.now() }; },
       connected() { snd.stopRingback(); },
       ended(call) {
         snd.stopRing(); snd.stopRingback();
@@ -115,13 +114,12 @@ export async function connectPbx(srv) {
       },
       state(s, why) { pbx.line = s; pbx.lineErr = s === 'failed' ? String(why || 'The phone could not sign in.') : ''; }
     });
-  } catch (e) { pbx.lineErr = e.message; return; }
+  } catch (e) { pbx.status = 'offline'; pbx.lineErr = e.message; return; }
   if (link !== mine) { phone.stop(); return; }
   mine.stop.push(() => phone.stop());
   pbx.live = { extension: me.extension.number, name: me.extension.display_name };
   pbx.presence = FROM_SERVER[me.status] || 'Away';
-  pbx.customers = []; pbx.agents = [{ ext: me.extension.number, name: 'You', me: true, status: pbx.presence, queues: [], calls: 0, talk: 0 }];
-  pbx.queues = []; pbx.threads = []; pbx.voicemail = []; pbx.campaigns = []; pbx.callbacks = []; pbx.parked = []; pbx.alerts = [];
+  pbx.status = 'ready';
   mine.acts = actions(api, phone);
   useLine(mine.acts);
   const inbox = () => loadInbox(api).catch(() => {});
@@ -138,5 +136,5 @@ export function disconnectPbx() {
   link.stop.forEach((f) => f());
   link = null;
   useLine(null);
-  pbx.live = null;
+  Object.assign(pbx, { live: null, status: 'connecting', history: [], voicemail: [], callbacks: [], call: null, incoming: null });
 }
