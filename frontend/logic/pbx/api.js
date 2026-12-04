@@ -40,6 +40,15 @@ export function createApi(srv) {
     return data;
   }
 
+  // audio fetches a recording or prompt for this page only (a private blob; nothing is cached).
+  async function audio(path) {
+    const p = await token();
+    const res = await fetch(p.url + '/v1' + path, { credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', headers: { Authorization: 'Bearer ' + p.token } })
+      .catch(() => { throw new PbxError(0, 'network', 'Cannot reach the phone system.'); });
+    if (!res.ok) throw new PbxError(res.status, 'audio', res.status === 409 ? 'The voice has not read this yet. Try again in a few seconds.' : 'The recording could not be played.');
+    return res.blob();
+  }
+
   // live keeps one socket open, re-authenticates it before each pass expires, and reconnects with jittered backoff.
   // onEvent also gets {type:'ready'} after every (re)connect, so the caller reloads what it may have missed.
   function live(onEvent) {
@@ -67,5 +76,5 @@ export function createApi(srv) {
     return () => { stopped = true; clearTimeout(retryT); clearTimeout(renewT); if (ws) ws.close(); };
   }
 
-  return { token, call, live };
+  return { token, call, audio, live };
 }

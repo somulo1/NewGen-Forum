@@ -153,10 +153,12 @@ func (s *Service) open(rel string, key []byte, id uuid.UUID) (*Reader, *os.File,
 	return r, f, nil
 }
 
-// Purge deletes recordings past their organisation's retention (all organisations: owner connection).
+// Purge deletes recordings and voicemail past their organisation's retention (all organisations: owner connection).
 func (s *Service) Purge(ctx context.Context) (int, error) {
-	rows, err := s.St.Owner.Query(ctx, `delete from cc.recordings where id in
-		(select id from cc.recordings where expires_at < now() limit 1000) returning path`)
+	rows, err := s.St.Owner.Query(ctx, `with rec as (delete from cc.recordings where id in
+		(select id from cc.recordings where expires_at < now() limit 1000) returning path),
+		vm as (delete from cc.voicemails where id in (select id from cc.voicemails where expires_at < now() limit 1000) returning path)
+		select path from rec union all select path from vm`)
 	if err != nil {
 		return 0, err
 	}

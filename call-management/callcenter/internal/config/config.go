@@ -50,6 +50,9 @@ type Config struct {
 
 	KEK           []byte // wraps each organisation's recording key and seals carrier passwords
 	RecordingsDir string // where encrypted recordings are kept
+	VoiceURL      string // the voice that reads the phone menus (deploy/voice); empty: no phone menus
+	MediaAddr     string // private: where Asterisk fetches the menus' spoken prompts
+	MediaURL      string // that address as Asterisk reaches it
 	HubRingURL    string // Hub's endpoint that pushes a ringing call to the person's phone
 	HubRingToken  string
 }
@@ -72,6 +75,8 @@ func Load() (*Config, error) {
 		KamailioRPC:   list(os.Getenv("CC_KAMAILIO_RPC")),
 		Private:       tlsconf.Files{Cert: os.Getenv("CC_TLS_CERT"), Key: os.Getenv("CC_TLS_KEY"), CA: os.Getenv("CC_TLS_CA")},
 		RecordingsDir: env("CC_RECORDINGS_DIR", "recordings"),
+		VoiceURL:      strings.TrimRight(os.Getenv("CC_VOICE_URL"), "/"),
+		MediaAddr:     env("CC_MEDIA_ADDR", "127.0.0.1:8098"),
 		HubRingURL:    os.Getenv("CC_HUB_RING_URL"),
 		HubRingToken:  os.Getenv("CC_HUB_RING_TOKEN"),
 	}
@@ -96,6 +101,7 @@ func Load() (*Config, error) {
 		errs = append(errs, err)
 	}
 	c.Nodes = nodes
+	c.MediaURL = strings.TrimRight(env("CC_MEDIA_URL", "http://"+c.MediaAddr), "/")
 	errs = append(errs, c.check()...)
 	return c, errors.Join(errs...)
 }

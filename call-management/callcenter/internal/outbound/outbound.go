@@ -20,6 +20,7 @@ import (
 	"callcenter/internal/calls"
 	"callcenter/internal/directory"
 	"callcenter/internal/httpx"
+	"callcenter/internal/ivr"
 	"callcenter/internal/limits"
 	"callcenter/internal/phone"
 )
@@ -155,6 +156,9 @@ var extNumber = regexp.MustCompile(`^[1-9][0-9]{1,5}$`)
 
 // colleague says whether to is another active extension of the organisation (an internal call: no carrier, no limits).
 func colleague(ctx context.Context, tx pgx.Tx, to string, own *directory.Extension) (bool, error) {
+	if to == ivr.TestLine {
+		return true, nil // the phone menu, heard as a customer hears it
+	}
 	if !extNumber.MatchString(to) {
 		return false, nil
 	}

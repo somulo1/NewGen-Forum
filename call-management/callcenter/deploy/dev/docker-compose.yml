@@ -1,5 +1,5 @@
 # Local telephony for development: Kamailio (browsers over ws://127.0.0.1:5066), rtpengine (WebRTC media) and one Asterisk
-# node (ARI on 127.0.0.1:8088). Host networking keeps SIP and audio addresses simple; nothing here is for a server.
+# node (ARI on 127.0.0.1:8088), and the voice that reads the phone menus (127.0.0.1:8097). Host networking keeps SIP and audio addresses simple; nothing here is for a server.
 # ./dev.sh starts it (project hub-telephony); docker/up.sh includes it in the whole-project stack.
 services:
   rtpengine:
@@ -25,6 +25,17 @@ services:
       - ./kamailio/address.list:/etc/kamailio/address.list:ro
       - ./kamailio/dispatcher.list:/etc/kamailio/dispatcher.list:ro
     command: kamailio -DD -E -A DEV -f /etc/kamailio/kamailio.cfg
+    restart: unless-stopped
+
+  voice:
+    build: ../voice
+    image: hub-voice
+    network_mode: host   # serves 127.0.0.1:8097 only; reads prompts offline, sends nothing anywhere
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: [/tmp]
+    healthcheck: {test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8097/healthz')"], interval: 5s, retries: 30}
     restart: unless-stopped
 
   asterisk:

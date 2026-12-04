@@ -53,6 +53,13 @@ type state struct {
 	Held      bool            `json:"held,omitempty"`
 	Music     string          `json:"music,omitempty"` // the channel hearing hold music
 	RecParts  int             `json:"rec_parts,omitempty"`
+	IVR       *atMenu         `json:"ivr,omitempty"`     // in a phone menu
+	VM        *atVM           `json:"vm,omitempty"`      // leaving a message
+	Box       string          `json:"box,omitempty"`     // whose voicemail takes the call when nobody answers
+	PB        string          `json:"pb,omitempty"`      // the prompt playing to the caller
+	Plays     int             `json:"plays,omitempty"`   // prompts played so far (makes each playback id new)
+	Closing   bool            `json:"closing,omitempty"` // saying goodbye: the call ends when the words do
+	HangAt    time.Time       `json:"hang_at,omitempty"` // end the call at this time
 	Private   private         `json:"private"`
 }
 
@@ -66,6 +73,7 @@ type private struct {
 // queued is a caller waiting in a queue, with the queue as it was when they joined.
 type queued struct {
 	ID         uuid.UUID        `json:"id"`
+	Name       string           `json:"name"`
 	Strategy   string           `json:"strategy"`
 	RingSec    int              `json:"ring_sec"`
 	MaxWaitSec int              `json:"max_wait_sec"`

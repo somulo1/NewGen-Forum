@@ -24,7 +24,7 @@ func queueKey(id uuid.UUID) string { return "cc:q:" + id.String() }
 func (n *node) enqueue(ctx context.Context, st *state, d *routing.Decision) {
 	q := d.Queue
 	now := n.e.Now()
-	st.Queue = &queued{ID: q.ID, Strategy: q.Strategy, RingSec: q.RingSec, MaxWaitSec: q.MaxWaitSec, WrapSec: q.WrapSec,
+	st.Queue = &queued{ID: q.ID, Name: q.Name, Strategy: q.Strategy, RingSec: q.RingSec, MaxWaitSec: q.MaxWaitSec, WrapSec: q.WrapSec,
 		Overflow: q.Overflow, Members: q.Members, Slug: d.Slug, Since: now}
 	if waiting, err := n.e.R.ZCard(ctx, queueKey(q.ID)).Result(); err == nil && waiting >= int64(q.MaxCallers) {
 		st.Result = "queue_full"
@@ -37,7 +37,9 @@ func (n *node) enqueue(ctx context.Context, st *state, d *routing.Decision) {
 		n.hangupAll(ctx, st, "normal")
 		return
 	}
-	n.music(ctx, st, st.A)
+	if !n.announceQueue(ctx, st) {
+		n.music(ctx, st, st.A)
+	}
 	n.offer(ctx, st)
 	n.save(ctx, st)
 }
@@ -46,7 +48,12 @@ func (n *node) enqueue(ctx context.Context, st *state, d *routing.Decision) {
 func (n *node) tick(ctx context.Context) {
 	waiting := 0
 	for _, st := range n.calls {
-		if st.Queue == nil || st.ADone {
+		if st.ADone {
+			continue
+		}
+		n.menuTick(ctx, st)
+		n.hangTick(ctx, st)
+		if st.Queue == nil || st.Closing {
 			continue
 		}
 		waiting++
@@ -115,6 +122,10 @@ func (n *node) overflow(ctx context.Context, st *state) {
 			n.save(ctx, st)
 			return
 		}
+	}
+	if n.e.Menus != nil {
+		n.voicemail(ctx, st, q.Name, &q.ID)
+		return
 	}
 	n.announce(ctx, st, soundNoAgent)
 }

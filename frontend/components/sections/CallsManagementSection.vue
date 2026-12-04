@@ -5,7 +5,7 @@
   <div class="pbx-top">
   <header class="pbx-head">
     <h1>Call center</h1>
-    <button v-if="!pbx.live" type="button" class="pbx-btn ghost small" @click="simOpen = true" title="Hear what customers hear when they call, then take the call">Call in as a customer</button>
+    <button type="button" class="pbx-btn ghost small" @click="callIn" title="Hear what customers hear when they call, then take the call">Call in as a customer</button>
     <span v-if="!pbx.live" class="pbx-demo" title="Calls, sounds and data are samples until the phone system is connected">Sample mode</span>
     <span v-else :class="['pbx-demo', 'pbx-line', pbx.line]" :title="pbx.line === 'online' ? 'This browser rings for your extension' : 'This browser is not signed in to your extension'">Ext {{ pbx.live.extension }} · {{ pbx.line === 'online' ? 'Online' : 'Offline' }}</span>
     <span v-if="pbx.lineErr" class="pbx-err" role="alert">{{ pbx.lineErr }}</span>
@@ -62,7 +62,7 @@
           <tr v-for="h in pageOf('h', historyRows)" :key="h.id">
             <td><span :class="['pbx-dir', dirTone(h)]">{{ dirIcon(h) }}</span></td>
             <td><strong>{{ nameFor(h) }}</strong><span class="pbx-sub block">{{ showNumber(h.number) }}</span><span v-if="h.note" class="pbx-sub block clip" :title="h.note">{{ h.note }}</span></td>
-            <td>{{ h.result }}</td>
+            <td>{{ h.result }}<span v-if="h.path" class="pbx-sub block clip" :title="h.path">{{ h.path }}</span></td>
             <td>{{ h.disposition || '—' }}</td>
             <td>{{ h.duration ? fmtDur(h.duration) : '—' }}</td>
             <td class="nowrap">{{ fmtWhen(h.at) }}</td>
@@ -131,8 +131,8 @@
     <ul class="pbx-list">
       <li v-for="v in pbx.voicemail.filter((x) => box === 'All boxes' || (x.box || 'My voicemail') === box)" :key="v.id" class="col">
         <div class="pbx-row between"><span><strong>{{ v.customerId ? customerOf(v.customerId).name : showNumber(v.number) }}</strong><span v-if="!v.heard" class="pbx-tag static">New</span></span><span class="pbx-sub">{{ fmtWhen(v.at) }} · {{ fmtDur(v.duration) }}</span></div>
-        <p class="pbx-transcript">"{{ v.transcript }}"</p>
-        <div class="pbx-row"><button type="button" class="pbx-btn small ghost" @click="markHeard(v)">{{ v.heard ? 'Play again' : 'Play' }}</button><button type="button" class="pbx-btn small go" @click="callTo(v.number)">Call back</button><button type="button" class="pbx-btn small stop" @click="deleteVoicemail(v.id)">Delete</button></div>
+        <p v-if="v.transcript" class="pbx-transcript">"{{ v.transcript }}"</p>
+        <div class="pbx-row"><button type="button" class="pbx-btn small ghost" @click="playVm(v)">{{ v.heard ? 'Play again' : 'Play' }}</button><button type="button" class="pbx-btn small go" @click="callTo(v.number)">Call back</button><button type="button" class="pbx-btn small stop" @click="dropVm(v)">Delete</button></div>
       </li>
       <li v-if="!pbx.voicemail.length" class="pbx-empty">No voicemail.</li>
     </ul>
@@ -190,7 +190,8 @@
   <PbxReports v-if="tab === 'reports'" />
   <PbxExtensions v-if="tab === 'extensions'" />
   <PbxLines v-if="tab === 'lines'" />
-  <PbxRouting v-if="tab === 'routing'" />
+  <PbxLiveMenus v-if="tab === 'routing' && pbx.live" />
+  <PbxRouting v-else-if="tab === 'routing'" />
 
   <!-- settings -->
   <section v-if="tab === 'settings'" class="pbx-grid2">
@@ -232,7 +233,7 @@
           <span class="pbx-sub">The AI voice is your device's own. For the most natural sound, record the greeting in a calm voice under My voicemail greeting and choose it above.</span>
         </template>
       </template>
-      <div class="pbx-row"><button type="button" class="pbx-btn ghost" @click="previewTune">{{ tuneOn ? 'Stop' : 'Listen' }}</button><button type="button" class="pbx-btn ghost" @click="simOpen = true">Call in as a customer</button></div>
+      <div class="pbx-row"><button type="button" class="pbx-btn ghost" @click="previewTune">{{ tuneOn ? 'Stop' : 'Listen' }}</button><button type="button" class="pbx-btn ghost" @click="callIn">Call in as a customer</button></div>
       <h2>Blocked numbers</h2>
       <ul class="pbx-list"><li v-for="(b, i) in pbx.settings.blocked" :key="b"><span class="grow">{{ showNumber(b) }}</span><button type="button" class="pbx-link" @click="pbx.settings.blocked.splice(i, 1); saveSettings()">Unblock</button></li></ul>
       <form class="pbx-row" @submit.prevent="block"><input v-model="blockNo" class="grow pbx-search" placeholder="Number to block" aria-label="Number to block"><button type="submit" class="pbx-btn ghost">Block</button></form>
@@ -296,9 +297,10 @@
 
 <script>
 import { useHubStore } from '~/composables/useHub';
-import { TUNES, GREETING, startTune, stopTune, keyTone, englishVoices } from '~/logic/pbx/sounds.js';
+import { TUNES, GREETING, startTune, stopTune, keyTone, englishVoices, speak, playClip } from '~/logic/pbx/sounds.js';
 import { removeGreeting, addGreeting, dismissAlert } from '~/logic/pbx/store.js';
-import { connectPbx } from '~/logic/pbx/live.js';
+import { connectPbx, pbxApi, callTestLine } from '~/logic/pbx/live.js';
+import { hearVoicemail, removeVoicemail } from '~/logic/pbx/inbox.js';
 import { pbx, dial, simulateIncoming, answer, decline, endCall, toggleHold, swapTo, sendDtmf, transfer, completeTransfer, cancelTransfer, addToConference, dropFromConference, park, unpark, finishWrap,
   sendMessage, startThread, supervise, setAgentQueue, setPresence, saveSettings, markHeard, deleteVoicemail, startClock, stopClock, customerOf, customerByNumber, showNumber, fmtDur, fmtWhen, money, norm, logAudit } from '~/logic/pbx/store.js';
 
@@ -431,6 +433,10 @@ export default {
         this._recT = setInterval(() => { this.recSecs++; if (this.recSecs >= 30) rec.stop(); }, 1000);
       } catch (e) { this.recErr = 'The browser did not allow the microphone.'; }
     },
+    liveApi() { return pbxApi(useHubStore().logic.srv); },
+    callIn() { if (!this.pbx.live) { this.simOpen = true; return; } callTestLine().then((e) => { if (e) this.pbx.lineErr = e; }); },
+    dropVm(v) { if (!v.live) deleteVoicemail(v.id); else removeVoicemail(this.liveApi(), v.id).catch((e) => { this.pbx.lineErr = e.message; }); },
+    playVm(v) { if (v.live) { hearVoicemail(this.liveApi(), v).catch((e) => { this.pbx.lineErr = e.message; }); return; } if (v.url) playClip(v.url); else speak(v.transcript, { voice: this.pbx.settings.voiceName }); markHeard(v); },
     previewTune() { if (this.tuneOn) { stopTune(); this.tuneOn = false; return; } startTune(this.pbx.settings.tune, this.greeting()); this.tuneOn = true; },
     greeting() {
       const st = this.pbx.settings; if (!st.tuneGreeting) return false;

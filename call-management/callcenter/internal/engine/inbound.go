@@ -13,6 +13,7 @@ import (
 	"callcenter/internal/calls"
 	"callcenter/internal/directory"
 	"callcenter/internal/engine/ari"
+	"callcenter/internal/ivr"
 	"callcenter/internal/routing"
 )
 
@@ -58,6 +59,10 @@ func (n *node) inbound(ctx context.Context, a *ari.Channel) {
 		n.announce(ctx, st, soundVerified)
 		return
 	}
+	if d.Menu && n.e.Menus != nil {
+		n.startMenu(ctx, st, d.MenuID, true)
+		return
+	}
 	if d.Queue != nil {
 		n.enqueue(ctx, st, d)
 		return
@@ -66,6 +71,10 @@ func (n *node) inbound(ctx context.Context, a *ari.Channel) {
 		st.Result = "no_agents"
 		if d.Closed {
 			st.Result = "closed"
+		}
+		if n.e.Menus != nil {
+			n.voicemail(ctx, st, "General", nil, map[bool]string{true: ivr.Closed, false: ivr.Greeting}[d.Closed])
+			return
 		}
 		n.announce(ctx, st, map[bool]string{true: soundClosed, false: soundNoAgent}[d.Closed])
 		return
@@ -158,7 +167,11 @@ func (n *node) up(ctx context.Context, st *state) error {
 
 func (n *node) played(ctx context.Context, playback string) {
 	id, ok := strings.CutPrefix(playback, "pb-")
-	if st := n.calls[id]; ok && st != nil {
+	if !ok {
+		n.ivrPlayed(ctx, playback)
+		return
+	}
+	if st := n.calls[id]; st != nil {
 		_ = n.ari.Hangup(ctx, st.A, "normal")
 	}
 }

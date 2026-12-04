@@ -32,6 +32,7 @@ func (n *node) connect(ctx context.Context, st *state, ch string) {
 		n.leaveQueue(ctx, st)
 	}
 	n.music(ctx, st, "")
+	n.stopSounds(ctx, st)
 	if err := n.up(ctx, st); err != nil {
 		slog.Warn("engine: answer caller", "err", err)
 		n.hangupAll(ctx, st, "normal")
@@ -112,10 +113,15 @@ func (n *node) unanswered(ctx context.Context, st *state, l *leg, cause int) {
 		_ = n.ari.Hangup(ctx, st.A, reason)
 		return
 	}
-	if st.Queue != nil { // back to waiting: the next tick offers the caller to the next ready agent
+	if st.Queue != nil || st.Closing { // back to waiting (the next tick offers the next agent), or already saying goodbye
 		return
 	}
 	st.Result = first(st.Result, "no_answer")
+	if n.e.Menus != nil {
+		n.step(st, "Nobody answered")
+		n.voicemail(ctx, st, first(st.Box, "General"), nil)
+		return
+	}
 	n.announce(ctx, st, soundNoAgent)
 }
 

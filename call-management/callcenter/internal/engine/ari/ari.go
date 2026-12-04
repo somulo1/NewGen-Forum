@@ -172,6 +172,22 @@ func (c *Client) Play(ctx context.Context, ch, playbackID, media string) error {
 	return c.do(ctx, http.MethodPost, "/channels/"+url.PathEscape(ch)+"/play/"+url.PathEscape(playbackID), url.Values{"media": {media}}, nil, nil)
 }
 
+// StopPlay stops a playback early (the caller pressed a key); one already finished is not an error.
+func (c *Client) StopPlay(ctx context.Context, playbackID string) error {
+	err := c.do(ctx, http.MethodDelete, "/playbacks/"+url.PathEscape(playbackID), nil, nil, nil)
+	if NotFound(err) {
+		return nil
+	}
+	return err
+}
+
+// RecordChannel records what the caller says after a beep, until they press # or maxSec passes (wav, kept on the node).
+func (c *Client) RecordChannel(ctx context.Context, ch, name string, maxSec int) error {
+	q := url.Values{"name": {name}, "format": {"wav"}, "ifExists": {"overwrite"}, "beep": {"true"}, "terminateOn": {"#"},
+		"maxDurationSeconds": {strconv.Itoa(maxSec)}, "maxSilenceSeconds": {"15"}}
+	return c.do(ctx, http.MethodPost, "/channels/"+url.PathEscape(ch)+"/record", q, nil, nil)
+}
+
 func (c *Client) Channels(ctx context.Context) ([]Channel, error) {
 	var out []Channel
 	return out, c.do(ctx, http.MethodGet, "/channels", nil, nil, &out)
@@ -189,6 +205,7 @@ type Event struct {
 		ID string `json:"id"`
 	} `json:"playback"`
 	Recording *Recording `json:"recording"`
+	Digit     string     `json:"digit"`
 }
 
 // Recording is a node's recording as RecordingFinished reports it.

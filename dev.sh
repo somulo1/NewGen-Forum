@@ -75,7 +75,7 @@ if [[ "${HUB_TELEPHONY:-on}" != off ]]; then
     docker compose -p hub-telephony -f "$TEL_COMPOSE" up -d --build --quiet-pull && TEL_UP=1
     docker compose -p hub-telephony -f "$TEL_COMPOSE" logs -f --no-log-prefix 2>&1 | prefix tel & PIDS+=($!)
     export CC_ARI_NODES="ast1|http://127.0.0.1:8088|callcenter|$ARI_PASSWORD" CC_KAMAILIO_RPC=http://127.0.0.1:5066/RPC
-    export CC_SIP_WSS_URL=ws://127.0.0.1:5066 CC_EDGE_ENDPOINT=kamailio
+    export CC_SIP_WSS_URL=ws://127.0.0.1:5066 CC_EDGE_ENDPOINT=kamailio CC_VOICE_URL=http://127.0.0.1:8097
   else
     echo "telephony skipped: Docker is not usable by $USER (fix: sudo usermod -aG docker $USER, then log in again)" >&2
   fi

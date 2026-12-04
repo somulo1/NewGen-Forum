@@ -29,6 +29,7 @@ import (
 	"callcenter/internal/directory"
 	"callcenter/internal/edge"
 	"callcenter/internal/engine"
+	"callcenter/internal/ivr"
 	"callcenter/internal/limits"
 	"callcenter/internal/live"
 	"callcenter/internal/ops"
@@ -51,6 +52,7 @@ type Env struct {
 	Calls    *calls.Store
 	Carriers *carriers.Service
 	Rec      *recordings.Service
+	IVR      *ivr.Service
 	Hosts    map[string][]netip.Addr // what carrier host names resolve to
 	Public   http.Handler
 	Internal http.Handler
@@ -100,14 +102,24 @@ func New(t *testing.T) *Env {
 	e.Carriers.Resolve = func(_ context.Context, host string) ([]netip.Addr, error) { return e.Hosts[host], nil }
 	e.Rec = &recordings.Service{St: st, KEK: cfg.KEK, Dir: cfg.RecordingsDir, Now: now}
 	e.Engine.Trunks, e.Engine.Rec = e.Carriers, e.Rec
+	voice := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var in struct{ Text string }
+		_ = json.NewDecoder(r.Body).Decode(&in)
+		_, _ = w.Write([]byte("RIFF voice: " + in.Text))
+	}))
+	t.Cleanup(voice.Close)
+	e.IVR = &ivr.Service{St: st, Voice: &ivr.Voice{URL: voice.URL, HTTP: voice.Client()}, Media: &ivr.Media{Base: "http://media.test", Key: []byte("media-key")}}
 	d := server.Deps{Origins: cfg.Origins, Verifier: auth.NewVerifier(pub), Dir: dir, Router: router, Calls: e.Calls, Control: e.Engine,
 		Live: hub, Outbound: &outbound.Service{Dir: dir, Calls: e.Calls, Limits: lim, Claim: cfg.CallClaimTT},
 		Checker: &edge.Checker{DB: st.App, BaseDomain: cfg.SIPBaseDomain, Now: now}, Ops: &ops.API{St: st}, Token: cfg.InternalTk,
-		Carriers: e.Carriers, Rec: e.Rec,
+		Carriers: e.Carriers, Rec: e.Rec, IVR: e.IVR,
 		Ready: func(*http.Request) error { return nil }}
 	e.Public, e.Internal = server.Public(d), server.Internal(d)
 	return e
 }
+
+// WithMenus switches the phone menus and voicemail on for the engine (numbers without a route play the main menu).
+func (e *Env) WithMenus() { e.Engine.Menus, e.Engine.VM = e.IVR, e.Rec }
 
 // Token is what Hub would issue for person in org with perms.
 func (e *Env) Token(person, org uuid.UUID, perms ...string) string {

@@ -66,6 +66,11 @@ func (f *fakeARI) Record(_ context.Context, br, name string) error {
 	f.rec("record " + name)
 	return nil
 }
+func (f *fakeARI) RecordChannel(_ context.Context, ch, name string, maxSec int) error {
+	f.rec("record " + ch + " " + name)
+	return nil
+}
+func (f *fakeARI) StopPlay(_ context.Context, id string) error { f.rec("stop " + id); return nil }
 func (f *fakeARI) Stored(_ context.Context, name string, w io.Writer) error {
 	_, err := w.Write([]byte("RIFF audio of " + name))
 	return err

@@ -13,6 +13,7 @@ import (
 	"callcenter/internal/calls"
 	"callcenter/internal/edge"
 	"callcenter/internal/engine/ari"
+	"callcenter/internal/ivr"
 	"callcenter/internal/routing"
 )
 
@@ -50,6 +51,10 @@ func (n *node) outbound(ctx context.Context, a *ari.Channel) {
 		st.Result = "refused"
 		_ = n.ari.Hangup(ctx, a.ID, "rejected")
 		n.save(ctx, st)
+		return
+	}
+	if c.To == ivr.TestLine && n.e.Menus != nil {
+		n.testLine(ctx, st, id.Extension)
 		return
 	}
 	if !strings.HasPrefix(c.To, "+") {

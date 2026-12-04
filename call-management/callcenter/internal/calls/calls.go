@@ -42,16 +42,25 @@ type Call struct {
 	TalkMs     int        `json:"talk_ms"`
 	HungUpBy   string     `json:"hung_up_by"`
 	Node       string     `json:"-"`
+	Journey    []string   `json:"journey"`        // the caller's way through the phone menus, step by step
 	Held       bool       `json:"held,omitempty"` // live only: the other side is on hold
 }
 
 const cols = `id, org_id, started_at, direction, from_e164, to_e164, did, caller_id, trunk_id, extension_id, person_id,
-	device_id, status, result, answered_at, ended_at, ring_ms, talk_ms, hung_up_by, engine_node`
+	device_id, status, result, answered_at, ended_at, ring_ms, talk_ms, hung_up_by, engine_node, journey`
 
 func scan(r pgx.Row) (*Call, error) {
 	c := &Call{}
 	return c, r.Scan(&c.ID, &c.Org, &c.StartedAt, &c.Direction, &c.From, &c.To, &c.DID, &c.CallerID, &c.Trunk, &c.Extension,
-		&c.Person, &c.Device, &c.Status, &c.Result, &c.AnsweredAt, &c.EndedAt, &c.RingMs, &c.TalkMs, &c.HungUpBy, &c.Node)
+		&c.Person, &c.Device, &c.Status, &c.Result, &c.AnsweredAt, &c.EndedAt, &c.RingMs, &c.TalkMs, &c.HungUpBy, &c.Node, &c.Journey)
+}
+
+// steps is the journey as stored (never null).
+func (c *Call) steps() []string {
+	if c.Journey == nil {
+		return []string{}
+	}
+	return c.Journey
 }
 
 type Publisher interface {
@@ -71,9 +80,9 @@ func Insert(ctx context.Context, tx pgx.Tx, c *Call) error {
 	if c.StartedAt.IsZero() {
 		c.StartedAt = time.Now().UTC()
 	}
-	_, err := tx.Exec(ctx, `insert into cc.calls (`+cols+`) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)`,
+	_, err := tx.Exec(ctx, `insert into cc.calls (`+cols+`) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)`,
 		c.ID, c.Org, c.StartedAt, c.Direction, c.From, c.To, c.DID, c.CallerID, c.Trunk, c.Extension, c.Person, c.Device,
-		c.Status, c.Result, c.AnsweredAt, c.EndedAt, c.RingMs, c.TalkMs, c.HungUpBy, c.Node)
+		c.Status, c.Result, c.AnsweredAt, c.EndedAt, c.RingMs, c.TalkMs, c.HungUpBy, c.Node, c.steps())
 	return err
 }
 
@@ -113,9 +122,9 @@ func (s *Store) Claim(ctx context.Context, org, id, device uuid.UUID, node strin
 func (s *Store) Update(ctx context.Context, c *Call, step string, payload map[string]any) error {
 	err := s.St.WithOrg(ctx, c.Org, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `update cc.calls set status = $3, result = $4, answered_at = $5, ended_at = $6, ring_ms = $7,
-			talk_ms = $8, hung_up_by = $9, trunk_id = $10, extension_id = $11, person_id = $12, engine_node = $13
+			talk_ms = $8, hung_up_by = $9, trunk_id = $10, extension_id = $11, person_id = $12, engine_node = $13, journey = $14
 			where id = $1 and started_at = $2`, c.ID, c.StartedAt, c.Status, c.Result, c.AnsweredAt, c.EndedAt, c.RingMs,
-			c.TalkMs, c.HungUpBy, c.Trunk, c.Extension, c.Person, c.Node); err != nil {
+			c.TalkMs, c.HungUpBy, c.Trunk, c.Extension, c.Person, c.Node, c.steps()); err != nil {
 			return err
 		}
 		return event(ctx, tx, c, step, payload)

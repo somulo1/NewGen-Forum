@@ -39,6 +39,8 @@ type ARI interface {
 	Join(ctx context.Context, bridge, ch string) error
 	Leave(ctx context.Context, bridge, ch string) error
 	Record(ctx context.Context, bridge, name string) error
+	RecordChannel(ctx context.Context, ch, name string, maxSec int) error
+	StopPlay(ctx context.Context, playbackID string) error
 	Channels(ctx context.Context) ([]ari.Channel, error)
 	Events(ctx context.Context, out chan<- ari.Event) error
 }
@@ -56,6 +58,8 @@ type Engine struct {
 	Ring    Ringer
 	Trunks  Provisioner
 	Rec     Recorder
+	Menus   Menus      // nil: no phone menus (numbers ring as routed)
+	VM      Voicemails // nil: no voicemail
 	nodes   map[string]*node
 }
 
@@ -222,6 +226,10 @@ func (n *node) handle(ctx context.Context, ev ari.Event) {
 	case "PlaybackFinished":
 		if ev.Playback != nil {
 			n.played(ctx, ev.Playback.ID)
+		}
+	case "ChannelDtmfReceived":
+		if ev.Channel != nil {
+			n.dtmf(ctx, ev.Channel.ID, ev.Digit)
 		}
 	case "RecordingFinished", "RecordingFailed":
 		if ev.Recording != nil {

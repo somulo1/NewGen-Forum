@@ -15,6 +15,7 @@ import (
 	"callcenter/internal/directory"
 	"callcenter/internal/edge"
 	"callcenter/internal/httpx"
+	"callcenter/internal/ivr"
 	"callcenter/internal/live"
 	"callcenter/internal/ops"
 	"callcenter/internal/outbound"
@@ -35,6 +36,7 @@ type Deps struct {
 	Ops      *ops.API
 	Carriers *carriers.Service
 	Rec      *recordings.Service
+	IVR      *ivr.Service
 	Token    string
 	Ready    func(r *http.Request) error
 }
@@ -61,7 +63,12 @@ func Public(d Deps) http.Handler {
 		d.Carriers.Routes(r)
 	})
 	r.With(d.Verifier.Require(auth.Recordings)).Route("/v1/recordings", d.Rec.Routes)
-	r.With(d.Verifier.Require(auth.Routing)).Route("/v1/routing", d.Router.AdminRoutes)
+	r.With(d.Verifier.Require(auth.Routing)).Route("/v1/routing", func(r chi.Router) {
+		d.Router.AdminRoutes(r)
+		d.IVR.AdminRoutes(r)
+	})
+	r.With(d.Verifier.Require(auth.Use)).Route("/v1/voicemail", d.Rec.VoicemailRoutes)
+	r.With(d.Verifier.Require(auth.Use)).Route("/v1/callbacks", d.IVR.CallbackRoutes)
 	return r
 }
 

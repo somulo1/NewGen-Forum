@@ -4,7 +4,9 @@ package main
 
 import (
 	"context"
+	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/tls"
 	"encoding/hex"
 	"errors"
@@ -25,6 +27,7 @@ import (
 	"callcenter/internal/edge"
 	"callcenter/internal/engine"
 	"callcenter/internal/engine/ari"
+	"callcenter/internal/ivr"
 	"callcenter/internal/limits"
 	"callcenter/internal/live"
 	"callcenter/internal/ops"
@@ -96,12 +99,18 @@ func run() error {
 	car := carriers.New(st, cfg.KEK, eng.Configurers)
 	rec := &recordings.Service{St: st, KEK: cfg.KEK, Dir: cfg.RecordingsDir, Now: now}
 	eng.Trunks, eng.Rec = car, rec
+	menus := &ivr.Service{St: st, Media: &ivr.Media{Base: cfg.MediaURL, Key: mediaKey(cfg.KEK)}}
+	if cfg.VoiceURL != "" {
+		menus.Voice = &ivr.Voice{URL: cfg.VoiceURL, HTTP: &http.Client{Timeout: time.Minute}}
+		eng.Menus, eng.VM = menus, rec
+		go menus.ReadLoop(ctx)
+	}
 
 	d := server.Deps{
 		Origins: cfg.Origins, Verifier: verifier, Dir: dir, Router: router, Calls: callStore, Control: eng, Live: hub,
 		Outbound: &outbound.Service{Dir: dir, Calls: callStore, Limits: lim, Claim: cfg.CallClaimTT},
 		Checker:  &edge.Checker{DB: st.App, BaseDomain: cfg.SIPBaseDomain, Now: now},
-		Ops:      &ops.API{St: st}, Token: cfg.InternalTk, Carriers: car, Rec: rec,
+		Ops:      &ops.API{St: st}, Token: cfg.InternalTk, Carriers: car, Rec: rec, IVR: menus,
 		Ready: func(r *http.Request) error {
 			return errors.Join(st.App.Ping(r.Context()), rdb.Ping(r.Context()).Err())
 		},
@@ -113,8 +122,9 @@ func run() error {
 
 	public := &http.Server{Addr: cfg.HTTPAddr, Handler: server.Public(d), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 120 * time.Second}
 	private := &http.Server{Addr: cfg.InternalAddr, Handler: server.Internal(d), ReadHeaderTimeout: 5 * time.Second, TLSConfig: serverTLS}
-	errs := make(chan error, 2)
-	for _, s := range []*http.Server{public, private} {
+	media := &http.Server{Addr: cfg.MediaAddr, Handler: menus.Media.Routes(menus), ReadHeaderTimeout: 5 * time.Second, WriteTimeout: 30 * time.Second}
+	errs := make(chan error, 3)
+	for _, s := range []*http.Server{public, private, media} {
 		go func() {
 			slog.Info("listening", "addr", s.Addr, "tls", s.TLSConfig != nil)
 			var err error
@@ -135,7 +145,14 @@ func run() error {
 	}
 	shut, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	return errors.Join(public.Shutdown(shut), private.Shutdown(shut))
+	return errors.Join(public.Shutdown(shut), private.Shutdown(shut), media.Shutdown(shut))
+}
+
+// mediaKey signs the links to spoken prompts; it is derived from the KEK, so it never needs its own secret.
+func mediaKey(kek []byte) []byte {
+	h := hmac.New(sha256.New, kek)
+	h.Write([]byte("prompt-links"))
+	return h.Sum(nil)
 }
 
 // privateTLS gives HTTP clients for Asterisk and Kamailio and the private listener's TLS: mutual TLS with the private CA

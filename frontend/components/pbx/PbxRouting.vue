@@ -33,24 +33,13 @@
       <span class="grow"><strong>Phone menu: the caller picks a key</strong><span class="pbx-sub block clip-line">{{ menuSummary }}</span></span>
     </button>
     <div v-if="open === 'menu'" class="pbx-step-body">
-      <label class="pbx-field">What callers hear<textarea v-model="r.ivr.greeting" rows="2" @change="save"></textarea></label>
-      <div class="pbx-keyrows">
-        <div v-for="(o, i) in r.ivr.options" :key="o.key" class="pbx-keyrow">
-          <span class="pbx-key">{{ o.key }}</span><span aria-hidden="true">→</span>
-          <select v-model="o.to" class="pbx-search" :aria-label="'Key ' + o.key + ' goes to'" @change="save"><option v-for="d in destinations" :key="d">{{ d }}</option></select>
-          <button type="button" class="pbx-link" :aria-label="'Remove key ' + o.key" @click="r.ivr.options.splice(i, 1); save()">×</button>
-        </div>
-      </div>
-      <form class="pbx-row" @submit.prevent="addKey">
-        <select v-model="newKey" class="pbx-time" aria-label="Key"><option value="" disabled>Key</option><option v-for="k in freeKeys" :key="k">{{ k }}</option></select>
-        <select v-model="newTo" class="pbx-search" aria-label="Goes to"><option v-for="d in destinations" :key="d">{{ d }}</option></select>
-        <button type="submit" class="pbx-btn ghost small" :disabled="!newKey">Add key</button>
+      <PbxMenuEditor :menu="r.ivr" />
+      <div class="pbx-submenus"><PbxMenuEditor v-for="(m, i) in subs" :key="m.name" :menu="m" :name="m.name" @remove="dropMenu(i)" /></div>
+      <form class="pbx-row" @submit.prevent="addMenu">
+        <input v-model="menuName" class="pbx-search" maxlength="40" placeholder="New sub-menu, e.g. Loans" aria-label="New sub-menu name">
+        <button type="submit" class="pbx-btn ghost small" :disabled="!menuName.trim() || subs.some((m) => m.name === menuName.trim())">Add sub-menu</button>
       </form>
-      <div class="pbx-row">
-        <label class="pbx-field inline">Wait<input type="number" min="3" max="30" v-model.number="r.ivr.timeoutSec" @change="save"> s for a key</label>
-        <label class="pbx-field inline">Repeat<input type="number" min="0" max="5" v-model.number="r.ivr.retries" @change="save"> times</label>
-        <button type="button" class="pbx-btn ghost small" @click="speak(r.ivr.greeting)">Listen</button>
-      </div>
+      <span class="pbx-sub">A key can open a sub-menu (Menu: …), go back, ring a queue, a group or a person, take a voicemail, or hang up.</span>
     </div>
   </div>
 
@@ -123,40 +112,41 @@
 <script>
 import { pbx, saveRouting, callBack, dropCallback, customerOf, showNumber, fmtWhen } from '~/logic/pbx/store.js';
 import { speak } from '~/logic/pbx/sounds.js';
+import { menus, isOpen } from '~/logic/pbx/journey.js';
 
 const DAYS = [['mon', 'Monday'], ['tue', 'Tuesday'], ['wed', 'Wednesday'], ['thu', 'Thursday'], ['fri', 'Friday'], ['sat', 'Saturday'], ['sun', 'Sunday']].map(([k, l]) => ({ k, l }));
 
 export default {
   name: 'PbxRouting',
-  data() { return { pbx, open: 'menu', newKey: '', newTo: 'Customer care', groupName: '', hDate: '', hName: '', err: '', days: DAYS, strategies: ['Ring all', 'Longest idle first', 'In order', 'Fewest calls first', 'Random'] }; },
+  data() { return { pbx, open: 'menu', menuName: '', groupName: '', hDate: '', hName: '', err: '', days: DAYS, strategies: ['Ring all', 'Longest idle first', 'In order', 'Fewest calls first', 'Random'] }; },
   computed: {
     r() { return this.pbx.routing; },
     agents() { return this.pbx.agents; },
-    destinations() { return this.pbx.queues.map((q) => q.name).concat(this.pbx.routing.groups.map((g) => g.name), ['Voicemail', 'Repeat menu', 'Operator (1001)']); },
-    freeKeys() { const used = this.r.ivr.options.map((o) => o.key); return ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '*', '#'].filter((k) => !used.includes(k)); },
     // one-line summaries, so each step says what it does without opening it
     hoursSummary() {
       const on = this.days.filter((d) => this.r.hours[d.k]);
       const wk = on.filter((d) => !['sat', 'sun'].includes(d.k)), h = wk[0] && this.r.hours[wk[0].k];
       return (h ? 'Weekdays ' + h[0] + '–' + h[1] : 'Closed on weekdays') + (this.r.hours.sat ? ' · Sat ' + this.r.hours.sat.join('–') : '') + (this.r.hours.sun ? ' · Sun ' + this.r.hours.sun.join('–') : '') + ' · closed: ' + this.r.afterHours.toLowerCase() + ' · ' + this.r.holidays.length + ' holidays';
     },
-    menuSummary() { return this.r.ivr.options.map((o) => o.key + ' ' + o.to).join(' · ') || 'No keys yet: callers go straight to Customer care'; },
+    subs() { return menus(); },
+    menuSummary() { return this.r.ivr.options.map((o) => o.key + ' ' + o.to).join(' · ') + (this.subs.length ? ' · sub-menus: ' + this.subs.map((m) => m.name).join(', ') : '') || 'No keys yet: callers go straight to Customer care'; },
     groupsSummary() { return this.r.groups.map((g) => g.name + ' (' + g.members.length + ', ' + g.strategy.toLowerCase() + ')').join(' · ') || 'No groups yet'; },
     waitSummary() { return [this.r.announcePosition ? 'place in line every ' + this.r.announceEverySec + 's' : 'no place announcements', this.r.callbacks ? 'call back offered' : 'no call back', 'voicemail after ' + this.r.maxWaitSec + 's'].join(' · '); },
     waiting() { return this.pbx.callbacks.filter((c) => c.status === 'Waiting').length; },
-    openNow() {
-      const d = new Date(), key = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'][d.getDay()], h = this.r.hours[key];
-      if (!h || this.r.holidays.some((x) => x.date === d.toISOString().slice(0, 10))) return false;
-      const t = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
-      return t >= h[0] && t < h[1];
-    }
+    openNow() { return isOpen(); }
   },
   methods: {
     toggle(k) { this.open = this.open === k ? '' : k; },
     speak, callBack, dropCallback, fmtWhen,
     save: saveRouting,
     name(cb) { const c = cb.customerId && customerOf(cb.customerId); return c ? c.name : showNumber(cb.number); },
-    addKey() { this.r.ivr.options.push({ key: this.newKey, to: this.newTo }); this.r.ivr.options.sort((a, b) => a.key.localeCompare(b.key)); this.newKey = ''; this.save(); },
+    addMenu() { menus().push({ name: this.menuName.trim(), greeting: 'For … press 1. To go back press 9.', timeoutSec: 8, retries: 2, options: [{ key: '9', to: 'Back to main menu' }] }); this.menuName = ''; this.save(); },
+    dropMenu(i) {
+      const gone = 'Menu: ' + this.subs[i].name;
+      this.subs.splice(i, 1);
+      [this.r.ivr, ...this.subs].forEach((m) => m.options.forEach((o) => { if (o.to === gone) o.to = 'Repeat menu'; }));
+      this.save();
+    },
     toggleMember(g, ext) { const i = g.members.indexOf(ext); if (i === -1) g.members.push(ext); else g.members.splice(i, 1); this.save(); },
     addGroup() { this.r.groups.push({ name: this.groupName.trim(), strategy: 'Ring all', members: [], ringSec: 20 }); this.groupName = ''; this.save(); },
     addHoliday() { this.r.holidays.push({ date: this.hDate, name: this.hName.trim() }); this.r.holidays.sort((a, b) => a.date.localeCompare(b.date)); this.hDate = ''; this.hName = ''; this.save(); }

@@ -88,6 +88,9 @@ func (rt *Router) putNumber(w http.ResponseWriter, r *http.Request) error {
 		if err := owns(r.Context(), tx, "queues", in.Route.Queue, "That queue does not exist."); err != nil {
 			return err
 		}
+		if err := owns(r.Context(), tx, "menus", in.Route.Menu, "That menu does not exist."); err != nil {
+			return err
+		}
 		tag, err := tx.Exec(r.Context(), `update cc.dids set label = $2, route = $3, hours_id = $4 where id = $1`, id, in.Label, in.Route, in.Hours)
 		if err != nil {
 			return err

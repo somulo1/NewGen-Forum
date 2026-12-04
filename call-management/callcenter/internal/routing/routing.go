@@ -14,12 +14,13 @@ import (
 	"callcenter/internal/store"
 )
 
-// Route is what a number does: ring a set of extensions together, or hand the caller to a queue; when closed, play a
-// message or ring other extensions.
+// Route is what a number does: play a phone menu, ring a set of extensions together, or hand the caller to a queue; when
+// closed, play a message or ring other extensions. A number with no route plays the organisation's main menu.
 type Route struct {
-	Type    string      `json:"type"` // "extensions", "queue" or "none"
+	Type    string      `json:"type"` // "menu", "extensions", "queue" or "none"
 	Targets []uuid.UUID `json:"targets,omitempty"`
 	Queue   *uuid.UUID  `json:"queue_id,omitempty"`
+	Menu    *uuid.UUID  `json:"menu_id,omitempty"` // "menu": this menu (none: the main menu)
 	RingSec int         `json:"ring_sec,omitempty"`
 	Closed  *Closed     `json:"closed,omitempty"`
 }
@@ -37,20 +38,22 @@ const (
 func (r *Route) Validate() error {
 	switch r.Type {
 	case "none":
-		r.Targets, r.Closed, r.Queue = nil, nil, nil
+		r.Targets, r.Closed, r.Queue, r.Menu = nil, nil, nil, nil
 		return nil
+	case "menu":
+		r.Targets, r.Queue = nil, nil
 	case "queue":
 		if r.Queue == nil {
 			return errors.New("choose the queue callers wait in")
 		}
-		r.Targets = nil
+		r.Targets, r.Menu = nil, nil
 	case "extensions":
-		r.Queue = nil
+		r.Queue, r.Menu = nil, nil
 		if len(r.Targets) == 0 || len(r.Targets) > maxTargets {
 			return errors.New("choose 1 to 50 extensions to ring")
 		}
 	default:
-		return errors.New("a route rings extensions, uses a queue, or does nothing")
+		return errors.New("a route plays a menu, rings extensions, uses a queue, or does nothing")
 	}
 	if r.RingSec == 0 {
 		r.RingSec = defaultRing
@@ -94,6 +97,8 @@ type Decision struct {
 	Closed  bool
 	Queue   *Queue // the caller waits in this queue instead of ringing Ring
 	Checked bool   // the call verified the number (it came through the organisation's own trunk): thank the caller and hang up
+	Menu    bool   // play a phone menu (MenuID, or the main menu when nil) instead of ringing
+	MenuID  *uuid.UUID
 }
 
 type Router struct {
@@ -131,10 +136,19 @@ func (rt *Router) Decide(ctx context.Context, did, via string) (*Decision, error
 		return &Decision{Org: org, Slug: slug, DID: did, Checked: true}, err
 	}
 	var rt0 Route
-	if err := json.Unmarshal(raw, &rt0); err != nil || rt0.Type == "none" {
+	if err := json.Unmarshal(raw, &rt0); err != nil {
 		return nil, ErrUnknownNumber
 	}
-	d := &Decision{Org: org, Slug: slug, DID: did, RingSec: rt0.RingSec}
+	d := &Decision{Org: org, Slug: slug, DID: did, RingSec: rt0.RingSec, Menu: rt0.Type == "menu", MenuID: rt0.Menu}
+	if rt0.Type == "none" {
+		var hasMenu bool
+		if err := rt.St.WithOrg(ctx, org, func(tx pgx.Tx) error {
+			return tx.QueryRow(ctx, `select exists (select 1 from cc.menus where main)`).Scan(&hasMenu)
+		}); err != nil || !hasMenu {
+			return nil, ErrUnknownNumber
+		}
+		d.Menu = true
+	}
 	targets := rt0.Targets
 	err = rt.St.WithOrg(ctx, org, func(tx pgx.Tx) error {
 		if hoursID != nil {
@@ -147,12 +161,15 @@ func (rt *Router) Decide(ctx context.Context, did, via string) (*Decision, error
 				loc = time.UTC
 			}
 			if !h.Open(rt.Now(), loc) {
-				d.Closed = true
+				d.Closed, d.Menu = true, false
 				targets, rt0.Queue = nil, nil
 				if rt0.Closed != nil && rt0.Closed.Action == "extensions" {
 					targets = rt0.Closed.Targets
 				}
 			}
+		}
+		if d.Menu {
+			return nil
 		}
 		if rt0.Queue != nil {
 			q, err := loadQueue(ctx, tx, *rt0.Queue)
@@ -168,6 +185,17 @@ func (rt *Router) Decide(ctx context.Context, did, via string) (*Decision, error
 		return err
 	})
 	return d, err
+}
+
+// Queue loads one of the organisation's queues with its members (a key of the phone menu leads there).
+func (rt *Router) Queue(ctx context.Context, org, id uuid.UUID) (*Queue, error) {
+	var q *Queue
+	err := rt.St.WithOrg(ctx, org, func(tx pgx.Tx) error {
+		var err error
+		q, err = loadQueue(ctx, tx, id)
+		return err
+	})
+	return q, err
 }
 
 // Targets loads the organisation's active extensions among ids.

@@ -5,12 +5,14 @@ import { pbx, useLine, closeCall } from './store.js';
 import { createApi } from './api.js';
 import { startPhone } from './phone.js';
 import * as snd from './sounds.js';
+import { loadInbox } from './inbox.js';
 
 const TO_SERVER = { Available: 'available', Away: 'away', Lunch: 'away', Busy: 'away', 'Do not disturb': 'dnd', 'Off work': 'dnd' };
 const FROM_SERVER = { available: 'Available', away: 'Away', dnd: 'Do not disturb' };
 const RESULTS = { answered: 'Answered', no_answer: 'No answer', failed: 'Failed', cancelled: 'Cancelled', missed: 'Missed', abandoned: 'Missed (caller hung up)',
   queue_full: 'Missed (queue full)', queue_timeout: 'Missed (waited too long)', no_agents: 'Missed (nobody free)', closed: 'Missed (closed)',
-  all_lines_busy: 'Missed (all lines busy)', refused: 'Not allowed', lost: 'Dropped' };
+  all_lines_busy: 'Missed (all lines busy)', refused: 'Not allowed', lost: 'Dropped', voicemail: 'Missed (left voicemail)', no_message: 'Missed (no message)',
+  callback: 'Missed (call-back asked)', no_choice: 'Missed (no key pressed)', ended_by_menu: 'Ended by the menu' };
 
 let link = null;
 
@@ -23,7 +25,7 @@ function resultOf(c) {
 function rowOf(c) {
   const inbound = c.direction === 'in';
   return { id: c.id, dir: inbound ? 'in' : 'out', customerId: null, number: inbound ? c.from : c.to, result: resultOf(c), duration: c.talk_ms || 0,
-    disposition: '', at: Date.parse(c.started_at), recorded: false, note: '', agent: 'You' };
+    disposition: '', at: Date.parse(c.started_at), recorded: false, note: '', agent: 'You', path: (c.journey || []).join(' → ') };
 }
 
 const STATES = { dialling: 'Dialling', connecting: 'Dialling', ringing: 'Ringing', talking: 'Talking' };
@@ -35,7 +37,7 @@ function apply(c) {
     if (pbx.incoming && pbx.incoming.callId === c.id) { snd.stopRing(); pbx.incoming = null; }
     if (cur) closeCall(resultOf(c), { id: c.id });
     const row = pbx.history.find((h) => h.id === c.id);
-    if (row) Object.assign(row, { result: resultOf(c), duration: c.talk_ms || 0 }); else pbx.history.unshift(rowOf(c));
+    if (row) Object.assign(row, { result: resultOf(c), duration: c.talk_ms || 0, path: rowOf(c).path }); else pbx.history.unshift(rowOf(c));
     return;
   }
   if (!cur) return;
@@ -83,6 +85,8 @@ function actions(api, phone) {
 
 // pbxApi is the call centre API of the signed-in account (for the admin screens); reconnectPbx picks up a new extension.
 export const pbxApi = (srv) => (link && link.srv === srv ? link.api : createApi(srv));
+// callTestLine rings the phone menu from this browser, exactly as a customer hears it (the test line, 0).
+export const callTestLine = () => (link && link.acts ? link.acts.dial('0') : Promise.resolve('The phone is not connected.'));
 export function reconnectPbx(srv) { disconnectPbx(); return connectPbx(srv); }
 
 // connectPbx is safe to call on every visit; it connects once per signed-in account.
@@ -118,11 +122,13 @@ export async function connectPbx(srv) {
   pbx.presence = FROM_SERVER[me.status] || 'Away';
   pbx.customers = []; pbx.agents = [{ ext: me.extension.number, name: 'You', me: true, status: pbx.presence, queues: [], calls: 0, talk: 0 }];
   pbx.queues = []; pbx.threads = []; pbx.voicemail = []; pbx.campaigns = []; pbx.callbacks = []; pbx.parked = []; pbx.alerts = [];
-  useLine(actions(api, phone));
+  mine.acts = actions(api, phone);
+  useLine(mine.acts);
+  const inbox = () => loadInbox(api).catch(() => {});
   mine.stop.push(watch(() => pbx.call && pbx.call.muted, (m) => phone.mute(!!m)));
   mine.stop.push(api.live((ev) => {
-    if (ev.type === 'ready') reload(api).catch(() => {});
-    else if (ev.type === 'call.updated' || ev.type === 'call.ended') apply(ev.data);
+    if (ev.type === 'ready') { reload(api).catch(() => {}); inbox(); }
+    else if (ev.type === 'call.updated' || ev.type === 'call.ended') { apply(ev.data); if (ev.type === 'call.ended') setTimeout(inbox, 1500); }
     else if (ev.type === 'agent.status' && ev.data && FROM_SERVER[ev.data.status]) pbx.presence = FROM_SERVER[ev.data.status];
   }));
 }

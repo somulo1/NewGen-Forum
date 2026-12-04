@@ -20,6 +20,23 @@ type recMeta struct {
 	Call    uuid.UUID `json:"call"`
 	Started time.Time `json:"started"`
 	Part    int       `json:"part"`
+	VM      *vmMeta   `json:"vm,omitempty"` // a caller's voicemail, not a conversation
+}
+
+type vmMeta struct {
+	Box   string     `json:"box"`
+	Queue *uuid.UUID `json:"queue,omitempty"`
+	From  string     `json:"from"`
+}
+
+// keepMeta remembers whose recording name is until the node reports it finished.
+func (n *node) keepMeta(ctx context.Context, st *state, name string, vm *vmMeta) bool {
+	meta, _ := json.Marshal(recMeta{Org: st.Org.ID, Call: st.Call.ID, Started: st.Call.StartedAt, Part: st.RecParts, VM: vm})
+	if err := n.e.R.Set(ctx, recKey(name), meta, recMetaTTL).Err(); err != nil {
+		slog.Error("engine: recording not started", "call", st.id(), "err", err)
+		return false
+	}
+	return true
 }
 
 func recKey(name string) string { return "cc:rec:" + name }
@@ -32,9 +49,7 @@ func (n *node) startRecording(ctx context.Context, st *state) {
 	}
 	st.RecParts++
 	name := st.id() + "-" + strconv.Itoa(st.RecParts)
-	meta, _ := json.Marshal(recMeta{Org: st.Org.ID, Call: st.Call.ID, Started: st.Call.StartedAt, Part: st.RecParts})
-	if err := n.e.R.Set(ctx, recKey(name), meta, recMetaTTL).Err(); err != nil {
-		slog.Error("engine: recording not started", "call", st.id(), "err", err)
+	if !n.keepMeta(ctx, st, name, nil) {
 		return
 	}
 	if err := n.ari.Record(ctx, st.Bridge, name); err != nil {
@@ -50,6 +65,10 @@ func (n *node) recorded(ctx context.Context, name string, seconds int, ok bool) 
 	var m recMeta
 	if err != nil || json.Unmarshal(raw, &m) != nil {
 		slog.Warn("engine: recording of unknown call", "recording", name, "err", err)
+		return
+	}
+	if m.VM != nil {
+		n.messageDone(ctx, name, m, seconds, ok)
 		return
 	}
 	src, canFetch := n.ari.(ari.Storage)

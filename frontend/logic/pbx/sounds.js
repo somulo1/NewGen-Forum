@@ -29,6 +29,7 @@ function tone(freqs, at, len, vol, wave, dest) {
 // the standard telephone key tones (DTMF): a low and a high frequency for each key
 const DTMF = { 1: [697, 1209], 2: [697, 1336], 3: [697, 1477], 4: [770, 1209], 5: [770, 1336], 6: [770, 1477], 7: [852, 1209], 8: [852, 1336], 9: [852, 1477], '*': [941, 1209], 0: [941, 1336], '#': [941, 1477] };
 export function keyTone(k) { const f = DTMF[k]; if (f) tone(f, 0, 0.12, 0.12); }
+export function beep() { tone([1000], 0, 0.5, 0.2); }
 
 // ---- the customer care tune (in the manner of a caller ring-back tune): a soft looping melody under a spoken greeting ----
 export const TUNES = {

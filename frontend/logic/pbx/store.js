@@ -165,7 +165,7 @@ export function closeCall(result, extra) {
   const c = pbx.call; if (!c) return;
   const answered = !!c.answeredAt;
   snd.stopRingback(); snd.hangup();
-  const row = { id: (extra && extra.id) || 'h' + now(), dir: c.dir, customerId: c.customerId, number: c.number, result: result || (answered ? 'Answered' : 'Cancelled'), duration: answered ? now() - c.answeredAt : 0, disposition: '', at: c.startedAt, recorded: answered, note: c.note, agent: 'You', queue: c.queue, conference: c.conference.slice() };
+  const row = { id: (extra && extra.id) || 'h' + now(), dir: c.dir, customerId: c.customerId, number: c.number, result: result || (answered ? 'Answered' : 'Cancelled'), duration: answered ? now() - c.answeredAt : 0, disposition: '', at: c.startedAt, recorded: answered, note: c.note, agent: 'You', queue: c.queue, conference: c.conference.slice(), path: c.path || '' };
   pbx.history.unshift(row);
   pbx.call = pbx.held.length ? Object.assign(pbx.held.pop(), { onHold: false }) : null;
   if (answered) pbx.wrap = { historyId: row.id, left: pbx.settings.wrapUpSec, disposition: '', note: c.note };
