@@ -14,6 +14,11 @@ Open http://localhost:3000. Secrets are made once in `.env.docker` (never commit
 in Docker volumes. The Docker stack has its own database: `docker/up.sh import` copies in the accounts, data, files and keys
 of the `./dev.sh` setup (and the api reads mail and seed settings from `backend/.env`). **Without Docker:** `./dev.sh`.
 
+**Phone menus:** each organisation starts with a main menu, an Accounts sub-menu, three queues and the standard prompts
+(Call center > Routing). An offline voice (`call-management/callcenter/deploy/voice`, Piper, 127.0.0.1:8097) reads them;
+Asterisk fetches the audio over signed links from 127.0.0.1:8098. Callers with nobody to answer leave a message, saved
+encrypted when they press #. Agents dial `0` (Call in as a customer) to hear the menu as a customer does.
+
 ## How it fits together
 
 ```mermaid

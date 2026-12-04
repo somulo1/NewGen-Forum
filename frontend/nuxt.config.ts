@@ -4,7 +4,7 @@ export default defineNuxtConfig({
   ssr: false,
   devtools: { enabled: false },
   components: [{ path: '~/components', pathPrefix: false }],
-  css: ['~/assets/hub.css', '~/assets/theme-light.css'],
+  css: ['~/assets/hub.css', '~/assets/css/pbx-base.css', '~/assets/css/pbx-layout.css', '~/assets/theme-light.css'],
   runtimeConfig: { public: { apiBase: 'http://localhost:8080' } }, // override with NUXT_PUBLIC_API_BASE
   vue: { compilerOptions: { whitespace: 'preserve' } },
   app: {

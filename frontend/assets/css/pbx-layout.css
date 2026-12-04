@@ -1,0 +1,119 @@
+.pbx-top { position: sticky; top: -24px; z-index: 20; margin-top: -24px; padding-top: 24px; background: var(--k-0F1714,#0F1714); display: flex; flex-direction: column; gap: 12px; }
+.pbx-layout { display: flex; align-items: flex-start; gap: 16px; }
+.pbx-dialcol { flex: 0 0 300px; position: sticky; top: 120px; }
+.pbx-dialcol > .pbx-card { width: 100%; max-width: none; }
+.pbx-center { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+.pbx-callpanel { flex: none; position: sticky; top: 120px; max-height: calc(100vh - 200px); display: flex; border-radius: 20px; }
+.pbx-callpanel .pbx-callscreen { flex: 1; min-width: 0; min-height: 0; max-height: 100%; overflow-y: auto; }
+.pbx-grip { position: absolute; left: -7px; top: 0; bottom: 0; width: 14px; padding: 0; border: 0; background: transparent; cursor: ew-resize; z-index: 3; touch-action: none; display: flex; align-items: center; justify-content: center; }
+.pbx-grip span { width: 4px; height: 44px; border-radius: 2px; background: var(--k-3A4A42,#3A4A42); }
+.pbx-grip:hover span, .pbx-grip:focus-visible span { background: var(--k-B8F36B,#B8F36B); }
+/* the call in the side panel is compact, like Hub's side-panel call screen */
+.pbx-callpanel .pbx-cs-body { flex-direction: column; padding: 0 14px 10px; }
+.pbx-callpanel .pbx-cs-side { flex-basis: auto; }
+.pbx-callpanel .pbx-cs-main { padding: 10px 0; }
+.pbx-callpanel .pbx-cs-face { width: 72px !important; height: 72px !important; font-size: 24px !important; }
+.pbx-callpanel .pbx-cs-name { font-size: 18px; }
+.pbx-callpanel .pbx-cs-bar { gap: 6px; padding: 10px 12px 14px; }
+.pbx-callpanel .pbx-ctl { width: 46px; height: 46px; border-radius: 14px; }
+.pbx-callpanel .pbx-ctl span { display: none; }
+.pbx-callpanel .pbx-cs-top { flex-wrap: wrap; padding: 10px 14px; }
+.pbx-callscreen { min-height: 0 !important; }
+@media (max-width: 1100px) {
+  .pbx-layout { flex-direction: column; align-items: stretch; }
+  .pbx-dialcol { position: static; flex-basis: auto; }
+  .pbx-callpanel { position: fixed; inset: 64px 0 64px 0; width: auto !important; max-height: none; z-index: 60; border-radius: 0; background: var(--k-121B17,#121B17); }
+  .pbx-grip { display: none; }
+}
+
+/* ---- layout fixes: the dial pad keeps its own width; during a call only the dial pad and the call share the page ---- */
+.pbx-dialcol { flex: 0 0 340px !important; width: 340px; min-width: 0; }
+.pbx-dialcol .pbx-card { box-sizing: border-box; }
+.pbx-dialcol .pbx-keys { max-width: 100%; gap: 8px; }
+.pbx-dialcol .pbx-keys button { height: 54px; }
+.pbx-dialcol .pbx-number { font-size: 20px; height: 50px; }
+.pbx-dialcol .pbx-btn.big { min-width: 0; flex: 1; }
+.pbx-search { flex: none; }
+.pbx-row .pbx-search, form.pbx-row .pbx-search { flex: 1 1 200px; }
+.pbx-callpanel { flex: 1 1 auto !important; min-width: 0; width: auto !important; max-height: none; position: static; }
+.pbx-callpanel .pbx-callscreen { min-height: min(620px, calc(100vh - 220px)) !important; }
+.pbx-callpanel .pbx-cs-body { flex-direction: row; }
+.pbx-callpanel .pbx-cs-side { flex: 0 0 300px; }
+.pbx-callpanel .pbx-cs-face { width: 104px !important; height: 104px !important; font-size: 34px !important; }
+.pbx-callpanel .pbx-cs-name { font-size: 22px; }
+.pbx-callpanel .pbx-ctl { width: 66px; height: 60px; border-radius: 16px; }
+.pbx-callpanel .pbx-ctl span { display: block; }
+@media (max-width: 1300px) { .pbx-callpanel .pbx-cs-body { flex-direction: column; } .pbx-callpanel .pbx-cs-side { flex-basis: auto; } }
+@media (max-width: 1100px) {
+  .pbx-dialcol { flex-basis: auto !important; width: auto; }
+  .pbx-callpanel { position: fixed !important; inset: 64px 0 64px 0; z-index: 60; }
+  .pbx-callpanel .pbx-ctl { width: 50px; height: 50px; } .pbx-callpanel .pbx-ctl span { display: none; }
+}
+
+/* ---- the call as a side panel while you work in another tab ---- */
+.pbx-top { z-index: 30; }
+.pbx-callpanel.side { flex: 0 0 360px !important; width: 360px !important; position: sticky !important; top: 120px; max-height: calc(100vh - 170px); }
+.pbx-callpanel.side .pbx-callscreen { min-height: 0 !important; }
+.pbx-callpanel.side .pbx-cs-body { flex-direction: column; padding: 0 14px 10px; }
+.pbx-callpanel.side .pbx-cs-side { flex: none; }
+.pbx-callpanel.side .pbx-cs-main { padding: 8px 0; }
+.pbx-callpanel.side .pbx-cs-face { width: 64px !important; height: 64px !important; font-size: 22px !important; }
+.pbx-callpanel.side .pbx-cs-name { font-size: 17px; }
+.pbx-callpanel.side .pbx-cs-bar { gap: 6px; padding: 8px 10px 12px; }
+.pbx-callpanel.side .pbx-ctl { width: 44px; height: 44px; border-radius: 14px; }
+.pbx-callpanel.side .pbx-ctl span { display: none; }
+@media (max-width: 1100px) {
+  .pbx-callpanel.side { position: fixed !important; top: auto; right: 12px; bottom: 76px; left: auto; inset: auto 12px 76px auto; width: min(360px, calc(100vw - 24px)) !important; max-height: 60vh; z-index: 60; box-shadow: 0 16px 40px rgba(0,0,0,0.45); }
+}
+
+/* ---- compact rows: many calls fit on one page ---- */
+.pbx-table { font-size: 13px; }
+.pbx-table th { padding: 6px 8px; position: sticky; top: 0; background: var(--k-16201C,#16201C); }
+.pbx-table td { padding: 5px 8px; line-height: 1.3; vertical-align: middle; border-bottom: 1px dotted var(--k-2A3832,#2A3832); }
+.pbx-table td .block { display: inline; margin-left: 6px; }
+.pbx-table .pbx-btn.small { height: 26px; padding: 0 10px; font-size: 12px; }
+.pbx-table .pbx-pill { padding: 1px 8px; }
+.pbx-list li { padding: 5px 6px; border-bottom: 1px dotted var(--k-2A3832,#2A3832); }
+.pbx-btn.tiny { height: 26px; padding: 0 10px; font-size: 12px; border-radius: 13px; }
+.pbx-colleagues { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; }
+@media (max-width: 760px) { .pbx-colleagues { grid-template-columns: 1fr; } }
+.pbx-colrow { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 2px 4px; border-bottom: 1px dotted var(--k-2A3832,#2A3832); font-size: 13px; min-width: 0; }
+.pbx-colrow .grow { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---- the call side panel: same place and height as the chat side panel, resizable, expandable ---- */
+.pbx.has-side { padding-right: calc(var(--pbx-side, 380px) + 8px); }
+.pbx-callpanel.side { position: fixed !important; top: var(--pbx-top, 76px); right: 12px; bottom: 12px; width: var(--pbx-side, 380px) !important; max-height: none; flex: none !important; z-index: 40; border-radius: 22px; border: 2px solid var(--k-6B7A72,#6B7A72); background: var(--k-131D19,#131D19); box-sizing: border-box; }
+.pbx-callpanel.side .pbx-callscreen { border: 0; border-radius: 20px; height: 100%; }
+.pbx-callpanel.side .pbx-cs-body { flex: 1; overflow-y: auto; }
+.pbx-callpanel .pbx-grip { display: flex; left: 0; }
+.pbx-expand { position: absolute; top: 10px; right: 10px; z-index: 4; width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--k-2A3832,#2A3832); background: var(--k-16201C,#16201C); color: var(--k-E8EFEA,#E8EFEA); cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.pbx-callpanel.side .pbx-cs-top { padding-right: 48px; }
+
+/* ---- every screen size ---- */
+.pbx { min-width: 0; }
+.pbx-head { flex-wrap: wrap; }
+.pbx-head h1 { font-size: clamp(20px, 3vw, 24px); }
+.pbx-tabs { scrollbar-width: thin; }
+.pbx-table-wrap { max-width: 100%; }
+@media (max-width: 1100px) {
+  .pbx.has-side { padding-right: 0; }
+  .pbx-callpanel.side { top: auto; left: 12px; right: 12px; bottom: 76px; width: auto !important; height: min(70vh, 560px); }
+  .pbx-callpanel .pbx-grip { display: none; }
+}
+@media (max-width: 600px) {
+  .pbx-head { gap: 8px; }
+  .pbx-head .pbx-btn { height: 34px; padding: 0 12px; }
+  .pbx-presence { height: 34px; }
+  .pbx-tabs button { padding: 0 10px; font-size: 13px; }
+  .pbx-card { padding: 12px; }
+  .pbx-callpanel.side { left: 0; right: 0; bottom: var(--hub-tab, 64px); border-radius: 18px 18px 0 0; height: 75vh; }
+}
+.pbx-colav { position: relative; flex: none; display: inline-flex; }
+.pbx-colav .pbx-dot { position: absolute; right: -2px; bottom: -2px; width: 9px; height: 9px; border: 2px solid var(--k-16201C,#16201C); }
+/* Contacts: the switch and search stay put; only the list scrolls, inside the card, never under the page's top bar */
+.pbx-scrolllist { max-height: calc(100vh - 380px); min-height: 220px; overflow-y: auto; overscroll-behavior: contain; padding-right: 4px; scrollbar-width: thin; align-content: start; }
+@media (max-width: 1100px) { .pbx-scrolllist { max-height: calc(100vh - 300px); } }
+/* Tables: the card's search and filters stay put; rows scroll inside the card under the sticky column headings */
+.pbx-table-wrap { max-height: max(220px, calc(100vh - 380px)); overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.pbx-table thead th { position: sticky; top: 0; z-index: 2; box-shadow: 0 1px 0 var(--k-2A3832,#2A3832); }
+@media (max-width: 1100px) { .pbx-table-wrap { max-height: calc(100vh - 300px); } }

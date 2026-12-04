@@ -56,6 +56,7 @@ func (c *Checker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		dev, err = uuid.Parse(q.Get("dev"))
 	}
 	if err != nil {
+		slog.Warn("edge: device refused", "why", "credentials expired or malformed")
 		http.Error(w, "refused", http.StatusForbidden)
 		return
 	}
@@ -67,6 +68,7 @@ func (c *Checker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	user, domain := q.Get("user"), q.Get("domain")
 	if id == nil || !id.Live || (user != "" && user != id.Number) || (domain != "" && domain != id.Slug+"."+c.BaseDomain) {
+		slog.Warn("edge: device refused", "device", dev, "known", id != nil, "user", user, "domain", domain)
 		http.Error(w, "refused", http.StatusForbidden)
 		return
 	}
