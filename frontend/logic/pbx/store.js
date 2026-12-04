@@ -8,7 +8,10 @@ const DAY = 86400000;
 const PREFS = { maskNumbers: true, wrapUpSec: 30, mic: '', speaker: '', blocked: [] };
 
 function loadPrefs() {
-  try { return { ...PREFS, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch (e) { return { ...PREFS }; }
+  try {
+    localStorage.removeItem('hub.pbx.v1');   // the old sample-mode copy (sample calls, customers, messages)
+    return { ...PREFS, ...JSON.parse(localStorage.getItem(KEY) || '{}') };
+  } catch (e) { return { ...PREFS }; }
 }
 
 export const pbx = reactive({
